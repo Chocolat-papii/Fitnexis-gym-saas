@@ -17,7 +17,7 @@ export const getSummaryStats = async (gymId) => {
     FROM users m
     LEFT JOIN attendance a 
       ON m.id = a.user_id
-     AND a.gym_id = $1
+     AND a.visit_state<>'void' AND a.gym_id = $1
     WHERE m.gym_id = $1
     AND role = 'member'
   `, [gymId]);
@@ -44,7 +44,7 @@ export const getAttendanceTrend = async (gymId) => {
       DATE_TRUNC('month', check_in_time) AS month,
       COUNT(*) AS count
     FROM attendance
-    WHERE check_in_time >= NOW() - INTERVAL '6 months'
+    WHERE visit_state<>'void' AND check_in_time >= NOW() - INTERVAL '6 months'
       AND gym_id = $1
     GROUP BY month
     ORDER BY month ASC
@@ -65,7 +65,7 @@ export const getInactiveUsers = async (gymId, limit = 5, offset = 0) => {
     FROM users m
     LEFT JOIN attendance a 
       ON m.id = a.user_id
-     AND a.gym_id = $1
+     AND a.visit_state<>'void' AND a.gym_id = $1
     WHERE m.gym_id = $1
     GROUP BY m.id, m.firstname, m.lastname, m.phone
     HAVING 
@@ -83,7 +83,7 @@ export const getActiveUsers = async (gymId) => {
   const result = await db.query(`
     SELECT COUNT(DISTINCT user_id) AS active_members
     FROM attendance
-    WHERE check_in_time >= NOW() - INTERVAL '7 days'
+    WHERE visit_state<>'void' AND check_in_time >= NOW() - INTERVAL '7 days'
       AND gym_id = $1
   `, [gymId]);
 
@@ -99,7 +99,7 @@ export const getAtRiskUsers = async (gymId) => {
       FROM users m
       LEFT JOIN attendance a 
         ON m.id = a.user_id
-       AND a.gym_id = $1
+       AND a.visit_state<>'void' AND a.gym_id = $1
       WHERE m.gym_id = $1
       GROUP BY m.id
     ) sub
@@ -119,7 +119,7 @@ export const getAvgVisits = async (gymId) => {
         0
       ) AS avg_visits
     FROM attendance
-    WHERE check_in_time >= NOW() - INTERVAL '30 days'
+    WHERE visit_state<>'void' AND check_in_time >= NOW() - INTERVAL '30 days'
       AND gym_id = $1
   `, [gymId]);
 
@@ -138,7 +138,7 @@ export const getTodayCheckIns = async (gymId, limit = 5, offset = 0) => {
       ON u.id = a.user_id
      AND u.gym_id = $1
     WHERE DATE(a.check_in_time) = CURRENT_DATE
-      AND a.gym_id = $1
+      AND a.visit_state<>'void' AND a.gym_id = $1
     ORDER BY a.check_in_time DESC
     LIMIT $2 OFFSET $3
   `, [gymId, limit, offset]);
@@ -150,7 +150,7 @@ export const getTodayCheckInsCount = async (gymId) => {
   const result = await db.query(`
     SELECT COUNT(*) 
     FROM attendance
-    WHERE DATE(check_in_time) = CURRENT_DATE
+    WHERE visit_state<>'void' AND DATE(check_in_time) = CURRENT_DATE
       AND gym_id = $1
   `, [gymId]);
 
@@ -161,7 +161,7 @@ export const getInactiveUsersCount = async (gymId) => {
   const result = await db.query(`
     SELECT COUNT(*)
     FROM attendance
-    WHERE DATE(check_in_time) < NOW() - INTERVAL '7 days'
+    WHERE visit_state<>'void' AND DATE(check_in_time) < NOW() - INTERVAL '7 days'
       AND gym_id = $1
   `, [gymId]);
 

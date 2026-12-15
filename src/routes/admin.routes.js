@@ -7,6 +7,7 @@ import { requireAuth } from '../middleware/requireAuth.js';
 import { requireAdmin } from '../middleware/requireAdmin.js';
 import { createClassSession, deleteSession, editSession } from '../controllers/admin/classSession.controller.js';
 import { viewAdminInsights } from '../controllers/admin/insights.controller.js';
+import { viewAdminOverview } from '../controllers/admin/overview.controller.js';
 import { searchMembersController, viewKiosk } from '../controllers/admin/searchMember.controller.js';
 import { createCheckin } from '../controllers/admin/attendance.controller.js';
 import { requireGym } from '../middleware/gym.middleware.js';
@@ -17,6 +18,8 @@ import gymManagementRoutes from './gymManagement.routes.js';
 import {requirePermission} from '../security/roles.js';
 import {requireFeature} from '../services/saasBilling.service.js';
 import {branchAccess} from '../middleware/branchAccess.js';
+import memberImports from './memberImports.routes.js';
+import {staffAccess} from './access.routes.js';
 import {requireRecentAuth} from './security.routes.js';
 
 const router = Router();
@@ -24,6 +27,9 @@ router.use('/admin', requireGym, requireAuth, requireAdmin, hydrateMember);
 router.use('/notifications',notificationRoutes);
 router.use('/billing',adminPaymentProofRoutes);
 router.use(gymManagementRoutes);
+router.use('/access',staffAccess);
+// The application mount authenticates gym staff before serving the overview.
+router.get(['/', '/overview'], viewAdminOverview);
 router.use((req,res,next)=>{
   const read=['GET','HEAD'].includes(req.method),path=req.path;
   let permission;
@@ -39,6 +45,7 @@ router.use((req,res,next)=>{
 router.use('/insights',requireFeature('financial_reports'));
 router.use((req,res,next)=>req.path.includes('class-')?requireFeature('classes')(req,res,next):next());
 router.use(branchAccess);
+router.use('/member-imports',memberImports);
 
 router.get('/class-activities', getClassActivities);
 router.get('/all-members', viewAllMembers);

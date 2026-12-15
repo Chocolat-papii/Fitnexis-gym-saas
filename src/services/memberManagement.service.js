@@ -5,6 +5,7 @@ import {recordMemberChange,completeMemberChange} from './memberChangeNotificatio
 import {billingError,positiveId,listInvoices} from './billing.service.js';
 import {billingToday,dateOnly} from './billingDates.js';
 import {getMemberWithProfile} from './member.service.js';
+import {enforceLimit} from './saasBilling.service.js';
 
 const latest=`LEFT JOIN LATERAL (SELECT m.id,m.status,m.plan_id FROM memberships m WHERE m.user_id=u.id AND m.gym_id=u.gym_id ORDER BY m.id DESC LIMIT 1) lm ON true`;
 const state=`CASE WHEN NOT u.is_active THEN 'inactive' WHEN lower(u.status)='suspended' THEN 'suspended' WHEN lower(u.status)='paused' OR lm.status='paused' THEN 'paused' ELSE lower(u.status) END`;
@@ -40,7 +41,7 @@ export async function managedMember(gymId,id,{billing=false,privateDetails=false
   if(!account)throw billingError('Member not found',404);
   const profile=await getMemberWithProfile(id,gymId);
   const [attendance,contacts,memberships,plans,dietary,physique,invoices]=await Promise.all([
-    db.query(`SELECT COUNT(*)::int AS total_visits,COUNT(*) FILTER(WHERE (check_in_time AT TIME ZONE 'Africa/Johannesburg')::date>=${month})::int AS visits_this_month,MAX(check_in_time) AS last_visit FROM attendance WHERE user_id=$1 AND gym_id=$2`,[id,gymId]),
+    db.query(`SELECT COUNT(*)::int AS total_visits,COUNT(*) FILTER(WHERE (check_in_time AT TIME ZONE 'Africa/Johannesburg')::date>=${month})::int AS visits_this_month,MAX(check_in_time) AS last_visit FROM attendance WHERE visit_state<>'void' AND user_id=$1 AND gym_id=$2`,[id,gymId]),
     db.query('SELECT id,ecname,relationship,phone,ems_notes,priority FROM member_emergency_contacts WHERE user_id=$1 AND gym_id=$2 ORDER BY id',[id,gymId]),
     db.query(`SELECT m.*,p.name AS plan_name,p.price,p.billing_cycle FROM memberships m JOIN plans p ON p.id=m.plan_id AND p.gym_id=m.gym_id WHERE m.user_id=$1 AND m.gym_id=$2 ORDER BY m.id DESC LIMIT 12`,[id,gymId]),
     billing?db.query('SELECT id,name,price,billing_cycle FROM plans WHERE gym_id=$1 AND is_active=true ORDER BY name',[gymId]):{rows:[]},
@@ -89,11 +90,13 @@ export async function saveManagedMember(gymId,id,actor,data){
 export async function setMemberAccount(gymId,id,actor,action){
   if(!['suspend','restore','deactivate','reactivate'].includes(action))throw billingError('Invalid account action');
   return changeTransaction(async client=>{
+    if(action==='reactivate')await client.query('SELECT id FROM gyms WHERE id=$1 FOR UPDATE',[gymId]);
     const member=await lockMember(client,gymId,id);
     const active=action==='deactivate'?false:action==='reactivate'?true:member.is_active;
     const status=action==='suspend'?'suspended':action==='restore'?'active':member.status;
     if(!member.is_active&&['suspend','restore'].includes(action))throw billingError('Reactivate this account first',409);
     if(active===member.is_active&&status===member.status)return {message:'Member account is already in that state.'};
+    if(active&&!member.is_active)await enforceLimit(client,gymId,'members');
     await client.query('UPDATE users SET status=$3,is_active=$4,auth_version=auth_version+1,updated_at=NOW() WHERE id=$1 AND gym_id=$2',[member.id,gymId,status,active]);
     const summaries={suspend:'Your gym access has been suspended. Membership billing has not been changed.',restore:'Your gym access has been restored. Any paused membership remains paused.',deactivate:'Your member account has been deactivated and sign-in is disabled. Membership billing is managed separately by your gym.',reactivate:'Your member account has been reactivated. Existing membership and gym access restrictions still apply.'};
     const notification_event_id=await recordMemberChange(client,actor,gymId,member,'member.'+action,{summary:summaries[action],details:{before:{status:member.status,is_active:member.is_active},after:{status,is_active:active}}});

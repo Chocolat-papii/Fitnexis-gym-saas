@@ -5,6 +5,13 @@
 <main class="content member-management">
   <header class="members-heading"><div><p class="members-eyebrow">YOUR GYM COMMUNITY</p><h1>All members</h1><p class="small-note">A quick view of your members, their status and recent signups.</p></div>
   <% if(canGym('members.write')){ %><button class="btn btn-primary" id="openAddMember" type="button">+ Add member</button><% } %></header>
+  <% if(canGym('imports.read')){ %>
+  <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Member migration">
+    <a class="btn btn-primary" href="/admin/member-imports">Bulk Import Members</a>
+    <a class="btn btn-outline-secondary" href="/admin/member-imports/template">Download CSV Template</a>
+    <a class="btn btn-outline-secondary" href="/admin/member-imports#history">Import History</a>
+  </nav>
+  <% } %>
   <div class="member-insights" aria-label="Member insights">
     <% for(const [key,label,note,filter,icon] of [['total','Total members','All member records','','people'],['suspended','Suspended','Gym access blocked','suspended','person-slash'],['paused','Paused','Membership on hold','paused','pause-circle'],['new_this_month','New this month','Joined this calendar month','new','person-plus']]){ %>
     <button class="member-insight glass-card" type="button" data-filter="<%= filter %>"><span class="insight-title"><%= label %><i class="bi bi-<%= icon %>" aria-hidden="true"></i></span><strong data-stat="<%= key %>">—</strong><span class="small-note"><%= note %></span></button>
@@ -25,4 +32,5 @@
 <meta name="billing-csrf" content="<%= csrf %>">
 <%- include('partials/management-scripts.html') %>
 <script src="/assets/dashboard/js/adminMembers.js" defer></script>
+<script src="/assets/dashboard/js/directorySetup.js" defer></script>
 </body></html>

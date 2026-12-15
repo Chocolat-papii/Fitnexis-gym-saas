@@ -9,6 +9,7 @@ import authRoutes from "./routes/auth.routes.js";
 import logger from "./middleware/logger.middleware.js";
 import landingPageRoutes from "./routes/landingPageRoutes.js";
 import memberPageRoutes from "./routes/dashboardPageRoutes.js";
+import {gateway} from './routes/access.routes.js';
 import adminPageRoutes from "./routes/admin.routes.js";
 import dotenv from "dotenv";
 import {requireAuth } from "./middleware/requireAuth.js";
@@ -43,6 +44,7 @@ app.use((req,res,next)=>{
   next();
 });
 // Raw body must be preserved for Paystack HMAC verification.
+app.post('/api/access/v1/events',...gateway);
 app.post("/api/billing/paystack/webhook", express.raw({ type: "application/json", limit: "200kb" }), paystackWebhook);
 
 // database

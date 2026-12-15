@@ -1,5 +1,7 @@
 // controllers/admin/searchMembers.js
-import { searchMembers } from "../../services/member.service.js";
+import {searchMembers} from '../../services/member.service.js';
+import {transaction} from '../../services/audit.service.js';
+import {context} from '../../services/accessPolicy.js';
 
 export const viewKiosk = async (req, res) => {
     res.render("admin/admin-kiosk", {
@@ -8,20 +10,14 @@ export const viewKiosk = async (req, res) => {
         });
 }
 
-export const searchMembersController = async (req, res) => {
-  try {
-    const { q } = req.query;
-    const gymId = req.gymId;
-
-    if (!q) return res.json([]);
-
-    const results = await searchMembers(q, gymId);
-
-    res.json(results);
-
-    
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Search failed" });
-  }
-};
+export async function searchMembersController(req,res){
+  res.set('Cache-Control','no-store');
+  if(!req.query.q)return res.json([]);
+  try{
+    const rows=await transaction(async c=>{
+      const ctx=await context(c,req.gymId,req.user,req.query.branch_id);
+      return searchMembers(c,ctx,req.query);
+    });
+    res.json(rows);
+  }catch(e){res.status(e.accessStatus||500).json({error:e.accessStatus?e.message:'Search failed'});}
+}

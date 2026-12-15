@@ -1,0 +1,46 @@
+<%- include('partials/management-head.html',{title:'Import members',pageStyles:'member-management.css'}) %>
+<body class="bg-body-bg">
+<%- include('partials/header.html') %>
+<div class="app-shell"><%- include('partials/sidebar.html') %>
+<main class="content member-management" id="migration" data-token="<%= csrf %>" data-limit="<%= maxBytes %>">
+  <header class="members-heading">
+    <div><p class="members-eyebrow">MEMBER DIRECTORY</p><h1>Import members</h1></div>
+    <nav class="d-flex flex-wrap gap-2">
+      <a class="btn btn-outline-secondary" href="/admin/all-members">All members</a>
+      <a class="btn btn-outline-secondary" href="/admin/member-imports/template">Download CSV template</a>
+      <button class="btn btn-outline-secondary" id="historyBtn">Import history</button>
+    </nav>
+  </header>
+  <ol id="steps" class="list-unstyled d-flex flex-wrap gap-2"></ol>
+  <section class="glass-card p-4 rounded-4">
+    <h2 class="h4" tabindex="-1" id="heading"></h2>
+    <p role="status" id="feedback"></p>
+    <div id="upload">
+      <p>Start with the template or your own UTF-8 CSV. Use commas or semicolons. Remove the two example rows first.</p>
+      <p>Include first name, last name, email and phone. For memberships, include a start date and map the plan. Use YYYY-MM-DD or select a slash format next.</p>
+      <p>Statuses include active (default), inactive, paused, expired, suspended and cancelled. Omit passwords, payment details and biometric data.</p>
+      <label class="border rounded-4 p-4 w-100" id="drop">Drop a file here or choose a CSV · up to <%= maxRows %> records and <%= (maxBytes/1048576).toFixed(1) %> MB
+        <input class="form-control mt-2" id="file" type="file" accept=".csv,text/csv">
+      </label>
+    </div>
+    <div id="importProgress" class="text-center mb-4" hidden>
+      <div class="import-donut" role="progressbar" aria-label="Member import" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="49" stroke="currentColor" opacity=".09"/>
+          <circle id="importArc" cx="60" cy="60" r="49" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 60 60)"/>
+        </svg>
+        <strong id="importPercent">0%</strong>
+      </div>
+      <p id="importPhase" class="fw-semibold mb-1" role="status"></p>
+      <p id="importCount" class="small-note mb-0"></p>
+    </div>
+    <div id="workspace"></div>
+    <footer class="mt-4 d-flex flex-wrap gap-2 justify-content-between">
+      <button class="btn btn-outline-secondary" id="back">Back</button>
+      <button class="btn btn-primary" id="next">Next</button>
+    </footer>
+  </section>
+</main></div>
+<%- include('partials/management-scripts.html') %>
+<script src="/assets/dashboard/js/memberImports.js" defer></script>
+</body></html>

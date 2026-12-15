@@ -1,4 +1,5 @@
 import notificationRoutes from './notifications.routes.js';
+import {memberAccess} from './access.routes.js';
 import {memberPaymentProofRoutes} from './paymentProofs.routes.js';
 
 import express from "express";
@@ -23,6 +24,7 @@ import { sameOrigin } from '../middleware/sameOrigin.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 
 const router = express.Router();
+router.use('/access',memberAccess);
 router.use('/notifications',notificationRoutes);
 router.use('/billing',memberPaymentProofRoutes);
 

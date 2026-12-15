@@ -1,6 +1,7 @@
 export const GYM_ROLES = ['gym_super_admin','gym_admin','gym_manager','gym_receptionist','gym_trainer','member'];
 export const PLATFORM_ROLES = ['fitnexis_super_admin','fitnexis_admin','fitnexis_support'];
 export const canonicalRole = role => role === 'admin' ? 'gym_admin' : role;
+const imports=['imports.read','imports.create','imports.confirm','imports.resolve','imports.reverse'];
 const gym = {
   gym_super_admin: ['members.read','members.write','checkins.write','classes.read','classes.write','reports.read','billing.read','billing.write','payments.configure','staff.manage','gym.manage','subscription.manage','ownership.manage','support.authorize','audit.read'],
   gym_admin: ['members.read','members.write','checkins.write','classes.read','classes.write','reports.read','billing.read','billing.write'],
@@ -9,6 +10,13 @@ const gym = {
   gym_trainer: ['classes.read'],
   member: []
 };
+gym.gym_super_admin.push(...imports);
+gym.gym_admin.push(...imports);
+for(const role of ['gym_super_admin','gym_admin','gym_manager']){
+  gym[role].push('access.policy','access.override','access.correct','access.credentials','access.report','access.export');
+}
+for(const role of ['gym_super_admin','gym_admin'])gym[role].push('access.devices');
+gym.gym_super_admin.push('access.consolidate','access.assign');
 const platform = {
   fitnexis_super_admin: ['gyms.read','gyms.manage','billing.read','billing.manage','commission.manage','admins.manage','audit.read','support.read','enquiries.manage'],
   fitnexis_admin: ['gyms.read','gyms.manage','billing.read','audit.read','support.read','enquiries.manage'],

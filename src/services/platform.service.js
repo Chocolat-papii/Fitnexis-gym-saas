@@ -6,7 +6,7 @@ export async function platformOverview(search = '', page = 1) {
       (SELECT COUNT(*) FROM gyms WHERE name ILIKE $1 OR slug ILIKE $1 OR email ILIKE $1) AS matching_gyms,
       (SELECT COUNT(*) FROM users WHERE role='member') AS members,
       (SELECT COUNT(*) FROM users WHERE role='member' AND status='active') AS active_members,
-      (SELECT COUNT(*) FROM attendance WHERE check_in_time >= NOW() - INTERVAL '30 days') AS checkins,
+      (SELECT COUNT(*) FROM attendance WHERE visit_state<>'void' AND check_in_time >= NOW() - INTERVAL '30 days') AS checkins,
       (SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='succeeded' AND currency='ZAR'
         AND paid_at >= NOW() - INTERVAL '30 days') AS collected`, [`%${search}%`]),
     db.query(`SELECT g.id,g.name,g.slug,g.email,g.created_at,
@@ -17,7 +17,7 @@ export async function platformOverview(search = '', page = 1) {
         COUNT(*) FILTER (WHERE role='member' AND status='active') AS active_members
         FROM users GROUP BY gym_id) u ON u.gym_id=g.id
       LEFT JOIN (SELECT gym_id,COUNT(*) AS checkins FROM attendance
-        WHERE check_in_time >= NOW() - INTERVAL '30 days' GROUP BY gym_id) a ON a.gym_id=g.id
+        WHERE visit_state<>'void' AND check_in_time >= NOW() - INTERVAL '30 days' GROUP BY gym_id) a ON a.gym_id=g.id
       LEFT JOIN (SELECT gym_id,SUM(amount) AS collected FROM payments
         WHERE status='succeeded' AND currency='ZAR' AND paid_at >= NOW() - INTERVAL '30 days'
         GROUP BY gym_id) p ON p.gym_id=g.id

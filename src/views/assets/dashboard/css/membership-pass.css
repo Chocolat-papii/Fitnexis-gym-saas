@@ -1,0 +1,19 @@
+.fx-pass {
+  color:#f3faff; background:radial-gradient(ellipse at top right,#064887,transparent 64%),linear-gradient(125deg,#0a203b,#081222);
+  padding:clamp(16px,3vw,28px); border:1px solid #0ea5ff66; border-radius:22px;
+  box-shadow:0 12px 30px #001a3822;
+}
+.fx-pass-head { display:flex; justify-content:space-between; gap:1rem; align-items:center; overflow-wrap:anywhere; }
+.fx-pass-head p { font-size:.72rem; font-weight:700; color:#77d6ff; letter-spacing:.13em; margin-bottom:.65rem; }
+.fx-pass-head h2 { font-size:1.5rem; color:white; margin-bottom:.2rem; }
+.fx-pass-head span, .fx-pass label { color:#c4dcf4; font-size:.9rem; }
+.fx-pass-head i { font-size:2.5rem; }
+.fx-pass .btn-outline-primary { color:#99ddff; border-color:#57bbf0; }
+.fx-pass .btn-outline-primary:hover { background:#083e67; }
+.fx-pass .btn-primary { color:white; background:#0468c5; }
+.fx-pass-clock { display:grid; place-items:center; width:min(350px,100%); margin:1.2rem auto .5rem; aspect-ratio:1; }
+.fx-pass-clock > * { grid-area:1/1; }
+.fx-pass-clock svg { width:100%; overflow:visible; fill:none; stroke-width:3; }
+.fx-pass-clock circle:last-child { stroke:#0ea5ff; stroke-linecap:round; filter:drop-shadow(0 0 3px #0ea5ff); }
+.fx-pass-clock img { width:63%; border-radius:6%; }
+.fx-pass-time { font-variant-numeric:tabular-nums; color:#9ce4ff; font-weight:600; }

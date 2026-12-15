@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-bs-theme="dark">
 <head>
+  <link rel="stylesheet" href="/assets/dashboard/css/membership-pass.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Member Portal</title>
@@ -34,6 +35,23 @@
 
   <!-- Main Content -->
   <main class="content">
+      <section class="fx-pass mb-4" id="memberAccess" data-csrf="<%= typeof csrf==='string'?csrf:'' %>" hidden>
+        <div class="fx-pass-head">
+          <div><p>FITNEXIS &nbsp; / &nbsp; MEMBER PASS</p>
+            <h2><%= member.firstname %> <%= member.lastname %></h2>
+            <span><%= gym.name %> · #<%= member.id %></span>
+          </div>
+          <i class="bi bi-qr-code" aria-hidden="true"></i>
+        </div>
+        <div id="notice" role="status"></div>
+        <div class="d-flex flex-wrap align-items-end gap-2 mt-3">
+          <label>Branch<select class="form-select" id="site"></select></label>
+          <div id="tools" class="d-flex gap-2 flex-wrap"></div>
+        </div>
+        <div id="output" class="text-center"></div>
+      </section>
+      <script src="/assets/dashboard/js/access.js" defer></script>
+
     <!-- Topbar -->
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
       <div>

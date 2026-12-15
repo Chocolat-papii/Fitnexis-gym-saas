@@ -74,3 +74,20 @@
 .member-management fieldset { min-width: 0; }
 @media(max-width:1100px){.member-insights{grid-template-columns:repeat(2,minmax(0,1fr));}.member-profile-layout{grid-template-columns:1fr;}.members-heading{align-items:flex-start;}.member-actions{max-width:350px;}}
 @media(max-width:600px){.member-insights{gap:10px;}.member-insight{padding:16px;}.members-heading{flex-direction:column;gap:16px;}.member-actions{justify-content:flex-start;max-width:none;}.members-filters{flex-wrap:wrap;padding:18px;}.members-search{flex-basis:100%;}.members-filters select{min-width:0;}.members-pagination{align-items:flex-start;flex-direction:column;}.member-fields{grid-template-columns:1fr;}.member-section{padding:20px;}.member-identity{align-items:flex-start;}.member-identity p{overflow-wrap:anywhere;}.member-dialog{padding:20px;}}
+
+.import-donut {
+  display: grid;
+  place-items: center;
+  width: min(100%, clamp(168px, 25vw, 224px));
+  margin: 0 auto .5rem;
+  font-variant-numeric: tabular-nums;
+}
+.import-donut > * { grid-area: 1 / 1; }
+.import-donut svg { width: 100%; fill: none; stroke-width: 7; overflow: visible; }
+.import-donut strong { font-size: clamp(2rem, 4vw, 2.75rem); letter-spacing: -.045em; }
+#importArc {
+  opacity: 0;
+  stroke: var(--bs-primary, #0ea5ff);
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px var(--bs-primary, #0ea5ff)) drop-shadow(0 0 7px #0ea5ff80);
+}

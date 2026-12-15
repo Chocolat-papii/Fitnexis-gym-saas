@@ -4,7 +4,7 @@ import {transaction,audit,notify} from './audit.service.js';
 import {commercialError as fail,integer} from './commission.service.js';
 import {paystackRequest,paystackKey,paystackMode} from './paystackClient.js';
 import {encryptSecret,decryptSecret} from '../security/crypto.js';
-export const PAID_FEATURES=['financial_reports','online_payments','classes','branches','staff'];
+export const PAID_FEATURES=['financial_reports','online_payments','classes','branches','staff','smart_attendance','access_integrations'];
 export function nextSaasPeriod(value,interval,anchor=value) {
   const start=new Date(value),next=new Date(start);const day=new Date(anchor).getUTCDate();
   next.setUTCDate(1);next.setUTCMonth(next.getUTCMonth()+(interval==='annual'?12:1));
@@ -42,10 +42,10 @@ export async function subscriptionAccess(gymId,client=db) {
 export const requireFeature=feature=>async(req,res,next)=>{
   try{const access=await subscriptionAccess(req.gymId);if(!access.allowed||!access.features.includes(feature))return res.status(402).json({error:'subscription_required',message:'This feature requires an active Fitnexis subscription.',manage_url:'/admin/settings#subscription'});req.subscriptionAccess=access;next();}catch(error){next(error);}
 };
-export async function enforceLimit(client,gymId,kind) {
+export async function enforceLimit(client,gymId,kind,additional=1) {
   const access=await subscriptionAccess(gymId,client);const max=access.limits[kind];if(!max)return;
   const queries={members:"SELECT COUNT(*) AS count FROM users WHERE gym_id=$1 AND role='member' AND is_active=true",staff:"SELECT COUNT(*) AS count FROM users WHERE gym_id=$1 AND role<>'member' AND is_active=true",branches:'SELECT COUNT(*) AS count FROM gym_branches WHERE gym_id=$1'};
-  const {rows:[count]}=await client.query(queries[kind],[gymId]);if(Number(count.count)>=max)throw fail(`Your plan's ${kind} limit has been reached.`,402);
+  const {rows:[count]}=await client.query(queries[kind],[gymId]);if(Number(count.count)+additional>max)throw fail(`Your plan's ${kind} limit has been reached.`,402);
 }
 async function invoiceFor(client,subscription,plan,start) {
   const end=nextSaasPeriod(start,plan.interval,subscription.billing_anchor||start);

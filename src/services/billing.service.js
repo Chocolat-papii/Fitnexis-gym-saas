@@ -24,6 +24,16 @@ const isoDate = value => {
 };
 export const advancePeriod = nextBillingDate;
 
+export async function overdueForAccess(client,gymId,userId,days){
+  const {rows:[result]}=await client.query(`SELECT EXISTS(
+    SELECT FROM (${invoiceSql} WHERE i.gym_id=$1 AND i.user_id=$2) bill
+    WHERE display_status='overdue' AND balance>0 AND proof_status IS DISTINCT FROM 'pending'
+      AND (due_at AT TIME ZONE 'Africa/Johannesburg')::date < (now() AT TIME ZONE 'Africa/Johannesburg')::date-$3::int
+      AND NOT EXISTS(SELECT FROM payments p WHERE p.gym_id=$1 AND p.invoice_id=bill.id AND p.dispute_status IN ('open','pending'))
+  ) AS overdue`,[gymId,userId,days]);
+  return result.overdue;
+}
+
 const invoiceSql = `SELECT i.id,i.user_id,i.membership_id,i.invoice_number,i.description,i.amount,i.currency,i.status,
   i.issued_at,i.due_at,i.period_start,(SELECT ps.status FROM payment_submissions ps WHERE ps.gym_id=i.gym_id AND ps.invoice_id=i.id ORDER BY ps.id DESC LIMIT 1) AS proof_status,u.firstname,u.lastname,u.email,
   COALESCE(pay.paid,0)::numeric(10,2) AS paid_amount,
@@ -165,14 +175,14 @@ export async function recordManualPayment(gymId,adminId,input) {
   finally{client.release();}
 }
 
-export async function createPlan(gymId, { name, price, billing_cycle = 'monthly', description = '', custom_days=null }) {
+export async function createPlan(gymId, { name, price, billing_cycle = 'monthly', description = '', custom_days=null }, client=db) {
   const planName = String(name || '').trim();
   billing_cycle = normalizeBillingCycle(billing_cycle);
   if (!planName || planName.length > 100 || !billingCycles.includes(billing_cycle)) throw billingError('Invalid plan');
   const amount = amountValue(price, { allowZero: true });
   try {
     if(billing_cycle==='custom'&&(!Number.isSafeInteger(Number(custom_days))||Number(custom_days)<1||Number(custom_days)>3660))throw billingError('Custom memberships need an interval of 1–3660 days');
-    const { rows: [plan] } = await db.query(`INSERT INTO plans(name,price,billing_cycle,description,gym_id,custom_days)
+    const { rows: [plan] } = await client.query(`INSERT INTO plans(name,price,billing_cycle,description,gym_id,custom_days)
       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`, [planName, amount, billing_cycle, String(description).slice(0, 500), gymId,billing_cycle==='custom'?Number(custom_days):null]);
     return plan;
   } catch (error) { if (error.code === '23505') throw billingError('Plan already exists', 409); throw error; }
