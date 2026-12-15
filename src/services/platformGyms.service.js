@@ -41,7 +41,7 @@ export async function createPlatformGym(input = {}, actor = {scope:'system'}, {p
     await client.query('UPDATE gyms SET owner_id=$2 WHERE id=$1',[gym.id,owner.id]);
     await client.query('INSERT INTO gym_subscriptions(gym_id) VALUES($1)',[gym.id]);
     if(planId){
-      const {rows:[plan]}=await client.query('SELECT id FROM saas_plans WHERE id=$1 AND is_active=true',[planId]);
+      const {rows:[plan]}=await client.query('SELECT id FROM saas_plans WHERE id=$1 AND is_active=true AND price_cents IS NOT NULL',[planId]);
       if(!plan)throw Object.assign(new Error('Select an available subscription plan.'),{status:400});
       await client.query('UPDATE gym_subscriptions SET pending_plan_id=$2 WHERE gym_id=$1',[gym.id,plan.id]);
     }

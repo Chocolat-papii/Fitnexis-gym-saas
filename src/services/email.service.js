@@ -24,10 +24,11 @@ export function createEmailDelivery({ env = process.env, fetch: request = global
   return {
     sendMessage: send,
     async sendCode(email, code, purpose) {
+      const descriptions = { reauth: 'identity confirmation', reset: 'password reset' };
       await send({
         to: email,
         subject: 'Your Fitnexis verification code',
-        text: 'Your Fitnexis ' + (purpose === 'reauth' ? 'identity confirmation' : 'sign-in') + ' code is ' + code + '.\n\nIt expires in five minutes and can only be used once. If you did not request this code, ignore this email.',
+        text: 'Your Fitnexis ' + (descriptions[purpose] || 'sign-in') + ' code is ' + code + '.\n\nIt expires in five minutes and can only be used once. If you did not request this code, ignore this email.',
       });
     },
   };

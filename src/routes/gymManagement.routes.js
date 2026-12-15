@@ -14,6 +14,8 @@ import {effectiveCommission} from '../services/commission.service.js';
 import {gymMemberActivity} from '../services/gymMemberActivity.service.js';
 import {retryMemberChangeEmail,deliverMemberChangeEmails} from '../services/memberChangeNotifications.service.js';
 import {rateLimit} from '../middleware/rateLimit.js';
+import { subscriptionNoticeUrl } from '../middleware/subscriptionNotice.js';
+import { wantsBrowserPage } from '../middleware/browserErrorPage.js';
 
 const router=Router(),can=p=>requirePermission('gym',p);
 router.get('/activity',can('audit.read'),async(req,res,next)=>{
@@ -29,7 +31,20 @@ router.post('/activity/emails/:id/retry',can('audit.read'),billingCsrf,rateLimit
     res.redirect(303,'/admin/activity');
   }catch(error){if(error.status)return res.status(error.status).send(error.message);next(error);}
 });
-const action=(fn,redirect='/admin/settings')=>async(req,res,next)=>{try{const data=await fn(req);if(req.is('application/json'))return res.json(data||{ok:true});res.redirect(303,redirect);}catch(error){if(error.code==='23505')return res.status(409).send('That record already exists.');if(error.status)return res.status(error.status).send(error.message);next(error);}};
+const action=(fn,redirect='/admin/settings')=>async(req,res,next)=>{
+  try {
+    const data=await fn(req);
+    if(req.is('application/json'))return res.json(data||{ok:true});
+    return res.redirect(303,redirect);
+  } catch(error) {
+    if (error.planLimit && wantsBrowserPage(req)) {
+      return res.set('Cache-Control', 'no-store').redirect(303, subscriptionNoticeUrl('limit', error.planLimit));
+    }
+    if(error.code==='23505')return res.status(409).send('That record already exists.');
+    if(error.status)return res.status(error.status).send(error.message);
+    return next(error);
+  }
+};
 router.get('/training',async(req,res,next)=>{try{
   if(req.user.role!=='gym_trainer'&&!hasPermission('gym',req.user.role,'staff.manage'))return res.sendStatus(403);
   const {rows:members}=await db.query(`SELECT u.id,u.firstname,u.lastname,p.primary_goal
@@ -55,7 +70,7 @@ router.get('/settings',async(req,res,next)=>{
     const staffReadable=owner||hasPermission('gym',req.user.role,'staff.read');
     const [setup,subscription,{rows:plans},{rows:invoices},{rows:payments},{rows:staff},{rows:branches},{rows:transfers},{rows:grants},{rows:notifications}]=await Promise.all([
       owner?paymentSetup(req.gymId):null,owner?subscriptionAccess(req.gymId):null,
-      owner?db.query('SELECT * FROM saas_plans WHERE is_active=true ORDER BY price_cents,id'):{rows:[]},
+      owner?db.query('SELECT * FROM saas_plans WHERE is_active=true AND price_cents IS NOT NULL ORDER BY price_cents,id'):{rows:[]},
       owner?db.query('SELECT * FROM saas_invoices WHERE gym_id=$1 ORDER BY id DESC LIMIT 100',[req.gymId]):{rows:[]},
       owner?db.query('SELECT * FROM saas_payments WHERE gym_id=$1 ORDER BY id DESC LIMIT 100',[req.gymId]):{rows:[]},
       staffReadable?db.query("SELECT id,firstname,lastname,email,role,is_active,email_verified_at IS NOT NULL AS mfa_enrolled,ARRAY(SELECT a.branch_id FROM staff_branch_access a WHERE a.user_id=users.id AND a.gym_id=users.gym_id ORDER BY a.branch_id) AS branch_ids FROM users WHERE gym_id=$1 AND role<>'member' ORDER BY id",[req.gymId]):{rows:[]},

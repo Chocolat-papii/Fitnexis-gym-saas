@@ -14,6 +14,7 @@ import {setGymStatus,managePlatformAdmin,designateOwner} from '../services/platf
 import {requestRefund,reconcileRefund} from '../services/refunds.service.js';
 import {refreshSubaccount,recoverSubaccount} from '../services/paymentOnboarding.service.js';
 import {reconcileSettlement} from '../services/paymentReconciliation.service.js';
+import {commercialAddOns,planCommissionLabel,planFeatures,pricingTierDetails} from '../config/commercialPricing.js';
 
 export function platformCommercialRoutes(csrfCheck) {
   const router=Router(),can=permission=>requirePermission('platform',permission);
@@ -36,10 +37,12 @@ export function platformCommercialRoutes(csrfCheck) {
   }catch(error){if(error.status)return req.is('application/json')?res.status(error.status).json({error:error.message}):res.status(error.status).send(error.message);next(error);}});
   router.get('/billing',can('billing.read'),async(req,res,next)=>{try{
     const [finance,{rows:plans},{rows:[config]},{rows:invoices},{rows:refunds}]=await Promise.all([
-      financialSummary(),db.query('SELECT * FROM saas_plans ORDER BY id DESC'),db.query('SELECT * FROM platform_billing_config WHERE id=1'),
+      financialSummary(),db.query('SELECT * FROM saas_plans ORDER BY pricing_tier NULLS LAST,id DESC'),db.query('SELECT * FROM platform_billing_config WHERE id=1'),
       db.query('SELECT i.*,g.name AS gym_name FROM saas_invoices i JOIN gyms g ON g.id=i.gym_id ORDER BY i.id DESC LIMIT 200'),
       db.query('SELECT * FROM payment_refunds ORDER BY id DESC LIMIT 100')]);
-    res.render('platform/billing',{section:'billing',...finance,plans,config:config||{},invoices,refunds,reference:`fnr-${randomUUID()}`,can:permission=>hasPermission('platform',req.platformAdmin.role,permission)});
+    res.render('platform/billing',{section:'billing',...finance,plans,config:config||{},invoices,refunds,
+      commercialAddOns,planCommissionLabel,planFeatures,pricingTierDetails,
+      reference:`fnr-${randomUUID()}`,can:permission=>hasPermission('platform',req.platformAdmin.role,permission)});
   }catch(error){next(error);}});
   router.post('/billing/config',can('commission.manage'),csrfCheck,requireRecentAuth,run(req=>updateCommission(actorFrom(req),req.body)));
   router.post('/gyms/:id/commission',can('commission.manage'),csrfCheck,requireRecentAuth,run(req=>updateCommission(actorFrom(req),req.body,req.params.id)));

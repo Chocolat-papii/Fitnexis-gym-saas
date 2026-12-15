@@ -39,14 +39,23 @@ export async function saveBusiness(gymId,actor,input) {
 }
 export async function addBranch(gymId,actor,input,id=null) {
   const name=String(input.name||'').trim();if(!name||name.length>150)throw fail('Enter a branch name.');
+  const town = input.town == null ? undefined : String(input.town).trim();
+  if (town?.length > 150) throw fail('Enter a town of up to 150 characters.');
   let hours,facilities;try{hours=typeof input.hours==='string'?JSON.parse(input.hours):input.hours||{};facilities=typeof input.facilities==='string'?input.facilities.split(',').map(x=>x.trim()).filter(Boolean):input.facilities||[];}catch{throw fail('Enter valid opening hours.');}
   if(!hours||Array.isArray(hours)||typeof hours!=='object'||JSON.stringify(hours).length>4000||!Array.isArray(facilities)||facilities.length>50||facilities.some(x=>typeof x!=='string'||x.length>100))throw fail('Invalid opening hours or facilities.');
   return transaction(async client=>{
-    await client.query('SELECT id FROM gyms WHERE id=$1 FOR UPDATE',[gymId]);if(!id)await enforceLimit(client,gymId,'branches');
-    const values=[gymId,name,String(input.address||'').slice(0,2000),JSON.stringify(hours),JSON.stringify(facilities)];
-    const {rows:[branch]}=id?await client.query('UPDATE gym_branches SET name=$2,address=$3,hours=$4,facilities=$5 WHERE gym_id=$1 AND id=$6 RETURNING *',[...values,integer(id,1)]):await client.query('INSERT INTO gym_branches(gym_id,name,address,hours,facilities) VALUES($1,$2,$3,$4,$5) RETURNING *',values);
-    if(!branch)throw fail('Branch not found.',404);
-    await audit(client,actor,id?'gym.branch_updated':'gym.branch_created',gymId,String(branch.id));return branch;
+    await client.query('SELECT id FROM gyms WHERE id=$1 FOR UPDATE',[gymId]);
+    const branchId=id==null?null:integer(id,1);
+    const {rows:[existing]}=branchId==null?{rows:[]}:await client.query('SELECT is_active, town FROM gym_branches WHERE gym_id=$1 AND id=$2',[gymId,branchId]);
+    if(branchId!=null&&!existing)throw fail('Branch not found.',404);
+    const active=input.is_active==null?(existing?.is_active??true):input.is_active===true||input.is_active==='true';
+    if(active&&!existing?.is_active)await enforceLimit(client,gymId,'branches');
+    const values = [gymId, name, String(input.address || '').slice(0, 2000), JSON.stringify(hours),
+      JSON.stringify(facilities), active, (town ?? existing?.town) || null];
+    const { rows: [branch] } = existing
+      ? await client.query('UPDATE gym_branches SET name=$2,address=$3,hours=$4,facilities=$5,is_active=$6,town=$7 WHERE gym_id=$1 AND id=$8 RETURNING *', [...values, branchId])
+      : await client.query('INSERT INTO gym_branches(gym_id,name,address,hours,facilities,is_active,town) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *', values);
+    await audit(client,actor,existing?'gym.branch_updated':'gym.branch_created',gymId,String(branch.id),{is_active:active});return branch;
   });
 }
 export async function initiateOwnershipTransfer(gymId,actor,toUserId) {

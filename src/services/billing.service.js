@@ -43,10 +43,23 @@ const invoiceSql = `SELECT i.id,i.user_id,i.membership_id,i.invoice_number,i.des
   FROM invoices i JOIN users u ON u.id=i.user_id AND u.gym_id=i.gym_id
   LEFT JOIN LATERAL (SELECT SUM(amount) AS paid FROM payments WHERE invoice_id=i.id AND gym_id=i.gym_id AND status='succeeded') pay ON true`;
 
+export async function memberBillingSummary(gymId, userId) {
+  const [membershipResult, summaryResult] = await Promise.all([
+    db.query(`SELECT m.*,p.name AS plan_name,p.price AS plan_price,p.billing_cycle
+      FROM memberships m JOIN plans p ON p.id=m.plan_id AND p.gym_id=m.gym_id
+      WHERE m.gym_id=$1 AND m.user_id=$2 ORDER BY (m.status='active') DESC,m.id DESC LIMIT 1`, [gymId, userId]),
+    db.query(`SELECT
+      COALESCE(SUM(GREATEST(i.amount-COALESCE(p.paid,0),0)),0)::numeric(12,2) AS outstanding,
+      MIN(i.due_at) FILTER (WHERE i.amount>COALESCE(p.paid,0)) AS next_due
+      FROM invoices i LEFT JOIN LATERAL (SELECT SUM(amount) AS paid FROM payments
+        WHERE invoice_id=i.id AND gym_id=i.gym_id AND status='succeeded') p ON true
+      WHERE i.gym_id=$1 AND i.user_id=$2 AND i.status<>'void'`, [gymId, userId])
+  ]);
+  return { membership: membershipResult.rows[0] || null, summary: summaryResult.rows[0] };
+}
+
 export async function memberBilling(gymId, userId) {
-  const { rows: memberships } = await db.query(`SELECT m.*,p.name AS plan_name,p.price AS plan_price,p.billing_cycle
-    FROM memberships m JOIN plans p ON p.id=m.plan_id AND p.gym_id=m.gym_id
-    WHERE m.gym_id=$1 AND m.user_id=$2 ORDER BY (m.status='active') DESC,m.id DESC LIMIT 1`, [gymId, userId]);
+  const { membership, summary } = await memberBillingSummary(gymId, userId);
   const { rows: invoices } = await db.query(`${invoiceSql} WHERE i.gym_id=$1 AND i.user_id=$2 ORDER BY i.id DESC LIMIT 200`, [gymId, userId]);
   const { rows: plans } = await db.query('SELECT id,name,price,billing_cycle FROM plans WHERE gym_id=$1 AND is_active=true ORDER BY price,name', [gymId]);
   const { rows: payments } = await db.query(`SELECT p.id,p.invoice_id,p.reference,p.amount,p.provider,p.status,p.paid_at,p.created_at,p.refunded_cents,p.dispute_status,
@@ -56,14 +69,8 @@ export async function memberBilling(gymId, userId) {
     FROM billing_plan_requests r JOIN plans p ON p.id=r.plan_id AND p.gym_id=r.gym_id
     WHERE r.gym_id=$1 AND r.user_id=$2 ORDER BY r.id DESC LIMIT 20`, [gymId, userId]);
   const { rows: [settings] } = await db.query('SELECT paystack_subaccount,payout_eligible,provider_mode FROM gym_payment_settings WHERE gym_id=$1', [gymId]);
-  const { rows: [summary] } = await db.query(`SELECT
-    COALESCE(SUM(GREATEST(i.amount-COALESCE(p.paid,0),0)),0)::numeric(12,2) AS outstanding,
-    MIN(i.due_at) FILTER (WHERE i.amount>COALESCE(p.paid,0)) AS next_due
-    FROM invoices i LEFT JOIN LATERAL (SELECT SUM(amount) AS paid FROM payments
-      WHERE invoice_id=i.id AND gym_id=i.gym_id AND status='succeeded') p ON true
-    WHERE i.gym_id=$1 AND i.user_id=$2 AND i.status<>'void'`, [gymId, userId]);
   const {rows:notifications}=await db.query("SELECT message,created_at FROM platform_notifications WHERE gym_id=$1 AND user_id=$2 AND audience='member' ORDER BY id DESC LIMIT 20",[gymId,userId]);
-  return { membership: memberships[0] || null, invoices, plans, payments, requests, summary, notifications,
+  return { membership, invoices, plans, payments, requests, summary, notifications,
     onlinePaymentsEnabled: Boolean(settings?.payout_eligible && settings.provider_mode===paystackMode() && settings.paystack_subaccount && (paystackMode()!=='live'||process.env.PAYSTACK_ZA_SPLITS_APPROVED==='true') && (()=>{try{return Boolean(paystackKey());}catch{return false;}})()) };
 }
 

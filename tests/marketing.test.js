@@ -58,7 +58,7 @@ test('public pages render, internal links and local assets resolve, and tenant h
     }
     assert.ok(documents.get('/').includes('Illustrative preview'));
     assert.ok(documents.get('/features').includes('ON THE ROADMAP'));
-    assert.ok(documents.get('/pricing').includes('Pricing to be announced'));
+    assert.ok(documents.get('/pricing').includes('Talk to us about pricing'));
     assert.equal((await app.request('/get-started')).headers.get('location'), '/contact?interest=early-access');
     assert.equal((await app.request('/login')).headers.get('location'), '/find-gym');
     assert.equal((await app.request('/signup')).headers.get('location'), '/get-started');
@@ -158,5 +158,43 @@ test('gym finder validates slugs and redirects only to known gyms', async () => 
     assert.equal(found.status, 302);
     assert.equal(found.headers.get('location'), `http://known-gym.localhost:${new URL(app.base).port}/login`);
     assert.deepEqual(queried, ['known-gym']);
+  } finally { db.query = original; await app.close(); }
+});
+
+test('gym finder lists matching gym locations with their sign-in links', async () => {
+  const original = db.query;
+  const searches = [];
+  db.query = async (_sql, [name]) => {
+    searches.push(name);
+    return { rows: name === 'gYm a' ? [
+      { name: 'Gym A', slug: 'gym-a', location: 'Midrand' },
+      { name: 'Gym A', slug: 'gym-a', location: 'Randburg' },
+      { name: 'Gym Annex', slug: 'gym-annex', location: null }
+    ] : [] };
+  };
+  const app = await serve();
+  try {
+    const page = await app.request('/find-gym');
+    assert.match(await page.text(), /name="name" type="search"/);
+    assert.equal((await app.request('/find-gym/search?name=%20')).status, 400);
+    const found = await app.request('/find-gym/search?name=%20gYm%20a%20');
+    assert.equal(found.status, 200);
+    const html = await found.text();
+    const port = new URL(app.base).port;
+    assert.ok(html.includes(`href="http://gym-a.localhost:${port}/login">Gym A - Midrand</a>`));
+    assert.ok(html.includes(`href="http://gym-a.localhost:${port}/login">Gym A - Randburg</a>`));
+    assert.ok(html.includes(`href="http://gym-annex.localhost:${port}/login">Gym Annex</a>`));
+    const missing = await app.request('/find-gym/search?name=missing');
+    assert.equal(missing.status, 404);
+    assert.match(await missing.text(), /could not find a gym with that name/i);
+    const suggestions = await app.request('/find-gym/search?name=gYm%20a&suggestions=1');
+    assert.equal(suggestions.status, 200);
+    const { results } = await suggestions.json();
+    assert.deepEqual(results.map(result => result.label), ['Gym A - Midrand', 'Gym A - Randburg', 'Gym Annex']);
+    assert.equal(results[1].url, `http://gym-a.localhost:${port}/login`);
+    const emptySuggestions = await app.request('/find-gym/search?name=missing&suggestions=1');
+    assert.equal(emptySuggestions.status, 200);
+    assert.deepEqual(await emptySuggestions.json(), { results: [] });
+    assert.deepEqual(searches, ['gYm a', 'missing', 'gYm a', 'missing']);
   } finally { db.query = original; await app.close(); }
 });

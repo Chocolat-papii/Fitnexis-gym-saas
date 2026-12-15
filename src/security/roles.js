@@ -29,7 +29,7 @@ export function requirePermission(scope, permission) {
   return (req,res,next) => hasPermission(scope, (scope === 'platform' ? req.platformAdmin : req.user)?.role, permission)
     ? next() : res.status(403).json({error:'permission_denied',message:'You do not have permission for this operation.'});
 }
-export const requiresGymMfa = role => canonicalRole(role) === 'gym_super_admin';
+export const requiresGymMfa = role => GYM_ROLES.includes(canonicalRole(role)) && canonicalRole(role) !== 'member';
 export function gymHomeForRole(role) {
-  return ({member:'/member/portal',gym_receptionist:'/admin/admin-kiosk',gym_trainer:'/admin/training'})[canonicalRole(role)]||'/admin/all-members';
+  return canonicalRole(role) === 'member' ? '/member/portal' : '/admin/overview';
 }

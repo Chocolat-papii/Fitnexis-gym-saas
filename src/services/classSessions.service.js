@@ -48,12 +48,18 @@ export async function getAllSessions(gymId, staffId=null) {
   return rows;
 }
 
-export async function getUpcomingSessions(gymId) {
+export async function getUpcomingSessions(gymId, { bookedBy } = {}) {
+  const personal = bookedBy != null;
   const { rows } = await db.query(`SELECT s.*,c.name AS class_name,c.description,
+    ${personal ? 'booking.booking_status,' : ''}
     to_char(s.starts_at AT TIME ZONE 'Africa/Johannesburg','DD Mon') AS class_date,
     to_char(s.starts_at AT TIME ZONE 'Africa/Johannesburg','HH24:MI') AS class_time
     FROM class_sessions s JOIN class_types c ON c.id=s.class_type_id AND c.gym_id=s.gym_id
-    WHERE s.gym_id=$1 AND s.starts_at>=NOW() AND s.status='scheduled' ORDER BY s.starts_at LIMIT 5`, [gymId]);
+    ${personal ? `JOIN class_bookings booking ON booking.session_id=s.id AND booking.gym_id=s.gym_id
+      AND booking.user_id=$2 AND booking.booking_status IN ('booked','awaiting_payment')` : ''}
+    WHERE s.gym_id=$1 AND s.starts_at>=NOW() AND s.status='scheduled'
+      AND (s.branch_id IS NULL OR EXISTS(SELECT 1 FROM gym_branches b WHERE b.id=s.branch_id AND b.gym_id=s.gym_id AND b.is_active))
+    ORDER BY s.starts_at,s.id LIMIT 5`, personal ? [gymId, bookedBy] : [gymId]);
   return rows;
 }
 

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title><%= title %> | Fitnexis</title>
+  <link rel="stylesheet" href="/assets/brand/brand.css">
+  <link rel="stylesheet" href="/assets/dashboard/css/platform.css">
+  <link rel="stylesheet" href="/assets/dashboard/css/platform-brand.css">
+  <link rel="stylesheet" href="/assets/dashboard/css/request-error.css">
+  <link rel="stylesheet" href="/assets/shared/loading.css">
+  <script src="/assets/shared/loading.js"></script>
+</head>
+<body class="login-page">
+  <main class="login-card error-notice">
+    <p class="eyebrow"><%= context || 'Fitnexis' %></p>
+    <h1><%= title %></h1>
+    <p class="muted"><%= description %></p>
+    <% if (actionUrl) { %>
+      <a href="<%= actionUrl %>" class="primary"><%= actionLabel %> <span aria-hidden="true">&rarr;</span></a>
+    <% } %>
+    <% if (guidance) { %><p class="muted"><%= guidance %></p><% } %>
+    <a class="error-return" href="<%= returnUrl %>"><%= returnLabel %></a>
+  </main>
+</body>
+</html>

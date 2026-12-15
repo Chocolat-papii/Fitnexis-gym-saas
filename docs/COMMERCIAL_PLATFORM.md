@@ -1,6 +1,30 @@
 # Commercial platform implementation
 
-Fitnexis uses a dashboard-managed SaaS subscription plus a default **2% commission on eligible online member payments**. The gym pays Paystack fees by default. Cash/EFT records carry no platform commission. No paid plan names or prices are seeded in code.
+## Fitnexis commercial pricing v1.0
+
+The launch catalog is published in ZAR on `/pricing` and managed in **Platform Admin → Billing** at `/platform/billing`. The catalog migration makes the following plans available to new customers.
+
+| Plan | Monthly subscription | Active members | Staff accounts | Active branches | Online transaction commission |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Starter | R399 | 100 | 2 | 1 | Online payments unavailable |
+| Growth | R699 | 300 | 5 | 1 | 1% |
+| Advanced | R1,499 | 1,000 | 15 | 3 | 0.5% |
+| Enterprise | Custom quote | Negotiated | Negotiated | Negotiated | Negotiated |
+
+Starter includes core operations, staff management and basic reporting. Growth adds online payments, classes, bookings and paid sessions. Advanced adds multi-branch capacity and advanced capabilities in the catalog. Enterprise enquiries use the pricing contact form. Agreed Enterprise terms can be represented with a custom subscription plan.
+
+| Optional add-on | Price |
+| --- | ---: |
+| Additional 100 active members | R99/month |
+| Additional 5 staff accounts | R99/month |
+| Additional branch for Advanced | R199/month |
+| Custom-branded member portal | R149/month |
+| Advanced analytics for Growth | R99/month |
+| Assisted onboarding | Once-off quotation |
+
+The add-on catalog is available for enquiries and operator quotes. Self-service add-on purchasing and automatic capacity adjustments are outside this release. Rates apply to successful online member transactions, with ledger adjustments for verified refunds. Cash and EFT carry zero platform commission. Paystack fees are separate. An authorised gym override takes priority over the plan rate. The platform fallback applies where a plan rate has not been configured.
+
+The illustration of 40 Starter, 40 Growth and 20 Advanced subscriptions comes to **R73,900 monthly**, **R886,800 annualised**, and **R739 per gym per month** before commissions, add-ons, VAT, expenses and churn.
 
 ## Where to use it
 
@@ -22,11 +46,11 @@ Member profile/account/password/membership changes now also queue an email to th
 | Assigned member/trainer workspace | `/admin/training` |
 | Member purchase, invoices and payment updates | `/member/billing` |
 
-Member profiles, core membership administration, attendance, and the gym workspace remain base capabilities. Published plans control additional financial reports, online payments, staff, branches and class capabilities. Public pricing reads published plans from the database. Create a new plan to revise a price; existing invoice amounts are immutable snapshots. Plan publication can be turned off without changing existing subscribers' invoices.
+Member profiles, core membership administration, attendance, and the gym workspace remain base capabilities. Published plans control financial reports, online payments, staff, branches and classes. Staff capacity is counted across the organisation and includes the owner account. Limits allow existing records to be retained and apply when creating or reactivating records. Public pricing reads published plans from the database. Create a new plan to revise a price and use publication controls to retire an offering from the public catalog. Existing subscriptions and invoice amounts retain their original terms.
 
 ## Deployment prerequisites
 
-1. Back up the application database and encryption secrets. Apply migrations in staging first with `npm.cmd run migrate`. This implementation adds `202611110001_commercial_platform.js`, `202611110002_branch_training_scopes.js`, and `202611110003_membership_checkout.js`. Production migrations are **not** run automatically.
+1. Back up the application database and encryption secrets. Apply migrations in staging first with `npm.cmd run migrate`. The launch catalog is added by `202611210001_commercial_pricing_v1.js`. Production migrations are **not** run automatically.
 2. Set `SECURITY_ENCRYPTION_KEY` to a privately generated, base64-encoded **32-byte** random key. Keep it in a secret manager separately from `JWT_SECRET`. Losing it prevents recovery of historical authenticator and saved debit authorization secrets. Do not replace it during routine redeployments.
 3. Use `PAYSTACK_MODE=test` and `PAYSTACK_TEST_SECRET_KEY=sk_test_...` in staging. Existing `PAYSTACK_SECRET_KEY` is a compatibility fallback only when its test/live prefix matches the selected mode. Secret keys never enter rendered templates or browser code.
 4. Configure `https://APP-HOST/api/billing/paystack/webhook` in Paystack. Keep `PAYSTACK_CALLBACK_URL` on the member's gym host; optionally configure `PAYSTACK_SAAS_CALLBACK_URL` on the owner's gym host. Without a SaaS callback URL, the owner's **Check payment status** control and signed webhooks complete reconciliation. Public callback/webhook delivery must be tested on the actual deployment.
@@ -55,11 +79,11 @@ Bank verification uses Paystack's South African account validation API. Full ban
 
 Onboarding is reserved before the remote request. An uncertain provider timeout blocks another creation attempt. Platform billing offers a recovery action: the fetched provider account must match both the original gym ID and the unique onboarding operation metadata. Pasting an arbitrary subaccount into the old billing form is disabled.
 
-Each member checkout snapshots its commission rate, integer-cent commission, fee bearer, subaccount and environment. Paystack receives an explicit transaction charge; subsequent policy changes do not alter pending checkouts. For R500 at 2%, the snapshot is R10 commission and R490 gross gym allocation, before gateway fees. Reported gateway fees, verified refunds and expected settlements are separate values. An unknown fee is not represented as a confirmed zero.
+Each member checkout snapshots its commission rate, integer-cent commission, fee bearer, subaccount and environment. Paystack receives an explicit transaction charge. Subsequent policy changes apply to new checkouts. A R500 Growth payment snapshots R5 commission and allocates R495 to the gym before gateway fees. Reported gateway fees, verified refunds and expected settlements are separate values. An unknown fee is not represented as a confirmed zero.
 
 New member purchases create an `awaiting_payment` membership and a single invoice. Full confirmed cash/EFT or server-verified online settlement activates it. Existing admin-assigned memberships retain their administration workflow. Repeated purchase requests reuse the invoice. Existing renewal invoices remain payable through the member portal. Custom membership intervals support 1–3660 days, alongside monthly, quarterly, yearly, weekly and once-off plans.
 
-SaaS payments go to the main platform account without a gym split. Invoices snapshot prices and periods. Upgrades/downgrades on an active subscription are scheduled for renewal; there is no automatic proration. A cancellation ends access at period end and disables future automatic debits. Unpaid renewals become overdue, then expired after the configurable grace period. Paid features are restricted; base workspace data is preserved. Month-end renewals retain the original billing-day anchor.
+SaaS payments go to the main platform account without a gym split. Upgrades between the launch tiers take effect when payment is confirmed and start a new billing cycle at the full plan price. Downgrades take effect at the next billing boundary. Other plan changes retain the existing renewal workflow. A cancellation ends access at period end and disables future automatic debits. Unpaid renewals become overdue, then expire after the configurable grace period. Base workspace data remains accessible. Month-end renewals retain the original billing-day anchor.
 
 Automatic SaaS debit attempts have one reference per invoice. An uncertain result is verified, not automatically charged again. A failed automatic debit requires the owner to review and initiate a fresh hosted checkout. Customer authorizations are saved only when the owner opted in and Paystack marks them reusable. Member split automatic debits remain unavailable pending provider confirmation.
 

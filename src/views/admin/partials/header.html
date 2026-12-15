@@ -22,8 +22,10 @@
 
     <!-- Profile -->
     <div class="dropdown">
-      <button class="btn p-0 border-0" data-bs-toggle="dropdown">
-        <img src="<%= member.profile_picture || '/assets/brand/fitnexis-mark.svg' %>" class="rounded-circle" width="40" height="40">
+      <button class="btn p-0 border-0" data-bs-toggle="dropdown" aria-label="Profile menu">
+        <img src="<%= member.profile_picture?.trim() || '/images/profile-pic.jpg' %>"
+          onerror="this.onerror = null; this.src = '/images/profile-pic.jpg'" alt=""
+          class="rounded-circle" width="40" height="40" style="object-fit: cover;">
       </button>
       <ul class="dropdown-menu dropdown-menu-end">
         <li><a class="dropdown-item" href="/member/edit-profile"><span><i class="fa-solid fa-user"></i></span> <span>Profile</span></a></li>

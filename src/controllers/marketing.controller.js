@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { db } from '../config/db.js';
 import { pages, pillars, faqs } from '../config/marketing.js';
 import { buildSeo } from '../config/seo.js';
+import {commercialAddOns,planCommissionLabel,planFeatures,pricingTierDetails} from '../config/commercialPricing.js';
 
 const production = process.env.NODE_ENV === 'production';
 const cookieName = production ? '__Host-fitnexis_enquiry' : 'fitnexis_enquiry';
@@ -15,9 +16,12 @@ export async function renderMarketing(req, res, page, extra = {}) {
   const seo = buildSeo(page, meta, faqs, { noindex: req.hostname !== 'fitnexis.app' || res.statusCode >= 400 || req.path === '/contact/thank-you' });
   res.set('Content-Language', 'en-ZA');
   res.set('X-Robots-Tag', seo.robots);
-  const {rows:saasPlans}=page==='pricing'?await db.query('SELECT id,name,price_cents,interval,features,limits FROM saas_plans WHERE is_active=true ORDER BY price_cents,id'):{rows:[]};
+  const {rows:saasPlans}=page==='pricing'?await db.query(`SELECT id,name,price_cents,interval,features,limits,pricing_tier,commission_bps
+    FROM saas_plans WHERE is_active=true ORDER BY pricing_tier NULLS LAST,price_cents,id`):{rows:[]};
   const {rows:[pricingPolicy]}=page==='pricing'?await db.query('SELECT commission_bps,fee_bearer FROM platform_billing_config WHERE id=1'):{rows:[]};
-  return res.render('marketing/layout', { page, meta, seo, pillars, faqs, saasPlans, pricingPolicy:pricingPolicy||{commission_bps:200,fee_bearer:'subaccount'}, year: new Date().getFullYear(), ...extra });
+  return res.render('marketing/layout', { page, meta, seo, pillars, faqs, saasPlans,
+    commercialAddOns,planCommissionLabel,planFeatures,pricingTierDetails,
+    pricingPolicy:pricingPolicy||{commission_bps:200,fee_bearer:'subaccount'}, year: new Date().getFullYear(), ...extra });
 }
 
 export const marketingPage = page => (req, res) => renderMarketing(req, res, page);
@@ -81,19 +85,54 @@ export function contactThanks(req, res) {
 }
 
 export function showGymFinder(req, res) {
-  return renderMarketing(req, res, 'find-gym', { error: null, slug: '' });
+  return renderMarketing(req, res, 'find-gym', { error: null, name: '', results: [] });
+}
+
+const gymSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function gymLoginUrl(req, slug) {
+  const local = req.hostname === 'localhost' || req.hostname === '127.0.0.1';
+  const port = req.get('host')?.match(/:(\d+)$/)?.[0] || '';
+  return local ? `http://${slug}.localhost${port}/login` : `https://${slug}.fitnexis.app/login`;
 }
 
 export async function findGym(req, res) {
-  const slug = typeof req.query.slug === 'string' ? req.query.slug.trim().toLowerCase() : '';
-  const fail = (error, status = 400) => renderMarketing(req, res.status(status), 'find-gym', { error, slug: slug.slice(0, 63) });
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 63) return fail('Enter the gym slug from your welcome message, such as golds-gym.');
+  const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+  const suggestions = req.query.suggestions === '1';
+  const fail = (error, status = 400) => suggestions
+    ? res.status(status).json({ error })
+    : renderMarketing(req, res.status(status), 'find-gym', {
+      error, name: name.slice(0, 150), results: []
+    });
   try {
-    const { rows } = await db.query('SELECT slug FROM gyms WHERE slug=$1 LIMIT 1', [slug]);
-    if (!rows[0]) return fail('We could not find that gym. Check the slug with your gym team and try again.', 404);
-    const local = req.hostname === 'localhost' || req.hostname === '127.0.0.1';
-    const port = /^\d+$/.test(req.get('host')?.split(':')[1] || '') ? ':' + req.get('host').split(':')[1] : '';
-    return res.redirect(local ? `http://${slug}.localhost${port}/login` : `https://${slug}.fitnexis.app/login`);
+    // Keep existing finder links working.
+    if (!suggestions && req.query.name === undefined && req.query.slug !== undefined) {
+      const slug = typeof req.query.slug === 'string' ? req.query.slug.trim().toLowerCase() : '';
+      if (!gymSlugPattern.test(slug) || slug.length > 63) return fail('Enter your gym name to search.');
+      const { rows } = await db.query('SELECT slug FROM gyms WHERE slug=$1 LIMIT 1', [slug]);
+      if (!rows.length) return fail('We could not find that gym. Try searching by name.', 404);
+      return res.redirect(gymLoginUrl(req, slug));
+    }
+
+    if (!name || name.length > 150) return fail('Enter a gym name of up to 150 characters.');
+    const { rows } = await db.query(`
+      SELECT g.name, g.slug, COALESCE(NULLIF(BTRIM(b.town), ''), b.name) AS location
+      FROM gyms g
+      LEFT JOIN gym_branches b ON b.gym_id = g.id AND b.is_active
+      WHERE g.account_status = 'active' AND STRPOS(LOWER(g.name), LOWER($1)) > 0
+      ORDER BY (LOWER(g.name) = LOWER($1)) DESC, LOWER(g.name), location, g.slug, b.id
+      LIMIT 21
+    `, [name]);
+    const results = rows.filter(row => row.slug.length <= 63 && gymSlugPattern.test(row.slug))
+      .map(row => ({
+        label: row.location ? `${row.name} - ${row.location}` : row.name,
+        url: gymLoginUrl(req, row.slug)
+      }));
+    if (suggestions) return res.json({ results: results.slice(0, 20) });
+    if (!results.length) return fail('We could not find a gym with that name. Check the spelling and try again.', 404);
+    return renderMarketing(req, res, 'find-gym', {
+      name, error: null, results: results.slice(0, 20), moreResults: rows.length > 20
+    });
   } catch (error) {
     console.error('Gym finder failed:', error.code || error.name);
     return fail('Gym search is temporarily unavailable. You can still use the login address provided by your gym.', 503);

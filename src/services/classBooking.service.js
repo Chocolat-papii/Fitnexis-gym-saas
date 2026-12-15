@@ -7,8 +7,9 @@ export async function createBooking(sessionId, userId, gymId) {
   try {
     await client.query('BEGIN');
     // Serialize reservations so the last place cannot be oversold.
-    const { rows: [session] } = await client.query(`SELECT s.*,c.name AS class_name
+    const { rows: [session] } = await client.query(`SELECT s.*,c.name AS class_name,COALESCE(b.is_active,true) AS branch_active
       FROM class_sessions s JOIN class_types c ON c.id=s.class_type_id AND c.gym_id=s.gym_id
+      LEFT JOIN gym_branches b ON b.id=s.branch_id AND b.gym_id=s.gym_id
       WHERE s.id=$1 AND s.gym_id=$2 FOR UPDATE OF s`, [sessionId, gymId]);
     if (!session) throw billingError('Session not found', 404);
     const { rows: [member] } = await client.query("SELECT id FROM users WHERE id=$1 AND gym_id=$2 AND role='member'", [userId, gymId]);
@@ -19,7 +20,7 @@ export async function createBooking(sessionId, userId, gymId) {
       return { ...existing, already_booked: true };
     }
     if (existing) throw billingError('Contact your gym to restore this booking', 409);
-    if (session.status !== 'scheduled' || new Date(session.starts_at) <= new Date()) throw billingError('This session is no longer available for booking', 409);
+    if (!session.branch_active || session.status !== 'scheduled' || new Date(session.starts_at) <= new Date()) throw billingError('This session is no longer available for booking', 409);
     const { rows: [reserved] } = await client.query(`SELECT COUNT(*)::int AS total FROM class_bookings
       WHERE session_id=$1 AND gym_id=$2 AND booking_status IN ('booked','awaiting_payment')`, [sessionId, gymId]);
     if (reserved.total >= session.capacity) throw billingError('This session is full', 409);

@@ -48,6 +48,8 @@ var fitnexisLoading = globalThis.FitnexisLoading || { start: () => () => {}, wra
 
     if (result.profile_picture) {
       document.getElementById('profilePreview').src = result.profile_picture;
+      const headerPhoto = document.getElementById('headerProfilePicture');
+      if (headerPhoto) headerPhoto.src = result.profile_picture;
     }
     showPopup("Profile saved successfully", "success")
   } catch (err) {

@@ -4,7 +4,10 @@ import {transaction,audit,notify} from './audit.service.js';
 import {commercialError as fail,integer} from './commission.service.js';
 import {paystackRequest,paystackKey,paystackMode} from './paystackClient.js';
 import {encryptSecret,decryptSecret} from '../security/crypto.js';
-export const PAID_FEATURES=['financial_reports','online_payments','classes','branches','staff','smart_attendance','access_integrations'];
+import {entitlementPlanId,planFeatures} from '../config/commercialPricing.js';
+import { manageSubscriptionUrl, subscriptionNoticeUrl } from '../middleware/subscriptionNotice.js';
+import { wantsBrowserPage } from '../middleware/browserErrorPage.js';
+export const PAID_FEATURES=Object.keys(planFeatures);
 export function nextSaasPeriod(value,interval,anchor=value) {
   const start=new Date(value),next=new Date(start);const day=new Date(anchor).getUTCDate();
   next.setUTCDate(1);next.setUTCMonth(next.getUTCMonth()+(interval==='annual'?12:1));
@@ -17,11 +20,12 @@ export async function createSaasPlan(actor,input) {
   if(!['monthly','annual'].includes(input.interval))throw fail('Choose a monthly or annual interval.');
   const features=Array.isArray(input.features)?input.features:typeof input.features==='string'?input.features.split(',').map(x=>x.trim()).filter(Boolean):[];
   if(features.some(x=>!PAID_FEATURES.includes(x)))throw fail('Unknown plan feature.');
+  const commission=input.commission_bps===''||input.commission_bps==null?null:integer(input.commission_bps,0,10000);
   const limits={};for(const key of ['members','staff','branches'])if(input[key]!==''&&input[key]!=null)limits[key]=integer(input[key],1,1000000);
   return transaction(async client=>{
-    const {rows:[plan]}=await client.query(`INSERT INTO saas_plans(name,price_cents,interval,features,limits,is_active) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [name,price,input.interval,JSON.stringify([...new Set(features)]),JSON.stringify(limits),input.is_active===true||input.is_active==='on']);
-    await audit(client,actor,'saas.plan_created',null,String(plan.id),{name,price_cents:price,interval:input.interval});return plan;
+    const {rows:[plan]}=await client.query(`INSERT INTO saas_plans(name,price_cents,interval,features,limits,is_active,commission_bps) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [name,price,input.interval,JSON.stringify([...new Set(features)]),JSON.stringify(limits),input.is_active===true||input.is_active==='on',commission]);
+    await audit(client,actor,'saas.plan_created',null,String(plan.id),{name,price_cents:price,interval:input.interval,commission_bps:commission});return plan;
   });
 }
 export async function setPlanPublished(actor,id,isActive) {
@@ -31,8 +35,12 @@ export async function setPlanPublished(actor,id,isActive) {
   });
 }
 export async function subscriptionAccess(gymId,client=db) {
-  const {rows:[row]}=await client.query(`SELECT s.*,p.features,p.limits,c.grace_days FROM gym_subscriptions s
-    LEFT JOIN saas_plans p ON p.id=s.plan_id CROSS JOIN platform_billing_config c WHERE s.gym_id=$1 AND c.id=1`,[gymId]);
+  const {rows:[row]}=await client.query(`SELECT s.*,p.features,p.limits,p.name AS entitlement_plan_name,c.grace_days
+    FROM gym_subscriptions s
+    LEFT JOIN saas_plans current_plan ON current_plan.id=s.plan_id
+    LEFT JOIN saas_plans scheduled ON scheduled.id=s.pending_plan_id
+    LEFT JOIN saas_plans p ON p.id=(${entitlementPlanId})
+    CROSS JOIN platform_billing_config c WHERE s.gym_id=$1 AND c.id=1`,[gymId]);
   if(!row)return {allowed:false,features:[],limits:{},status:'expired'};
   const now=Date.now(),end=new Date(row.period_end).getTime();
   const trial=row.status==='trialing'&&now<end;
@@ -40,43 +48,72 @@ export async function subscriptionAccess(gymId,client=db) {
   return {...row,allowed:trial||active,features:trial?PAID_FEATURES:(active?row.features||[]:[]),limits:row.limits||{}};
 }
 export const requireFeature=feature=>async(req,res,next)=>{
-  try{const access=await subscriptionAccess(req.gymId);if(!access.allowed||!access.features.includes(feature))return res.status(402).json({error:'subscription_required',message:'This feature requires an active Fitnexis subscription.',manage_url:'/admin/settings#subscription'});req.subscriptionAccess=access;next();}catch(error){next(error);}
+  try{
+    const access=await subscriptionAccess(req.gymId);
+    if(!access.allowed||!access.features.includes(feature)){
+      const message=access.allowed?'This feature is unavailable on your current Fitnexis plan.':'This feature requires an active Fitnexis subscription.';
+      res.set('Cache-Control', 'no-store').vary('Accept').vary('Sec-Fetch-Mode');
+      if (wantsBrowserPage(req)) {
+        return res.redirect(303, subscriptionNoticeUrl(access.allowed ? 'plan' : 'inactive', feature));
+      }
+      return res.status(402).json({error:'subscription_required',message,manage_url:manageSubscriptionUrl});
+    }
+    req.subscriptionAccess=access;next();
+  }catch(error){next(error);}
 };
 export async function enforceLimit(client,gymId,kind,additional=1) {
   const access=await subscriptionAccess(gymId,client);const max=access.limits[kind];if(!max)return;
-  const queries={members:"SELECT COUNT(*) AS count FROM users WHERE gym_id=$1 AND role='member' AND is_active=true",staff:"SELECT COUNT(*) AS count FROM users WHERE gym_id=$1 AND role<>'member' AND is_active=true",branches:'SELECT COUNT(*) AS count FROM gym_branches WHERE gym_id=$1'};
-  const {rows:[count]}=await client.query(queries[kind],[gymId]);if(Number(count.count)+additional>max)throw fail(`Your plan's ${kind} limit has been reached.`,402);
+  const queries={members:"SELECT COUNT(*) AS count FROM users WHERE gym_id=$1 AND role='member' AND is_active=true",staff:"SELECT COUNT(*) AS count FROM users WHERE gym_id=$1 AND role<>'member' AND is_active=true",branches:'SELECT COUNT(*) AS count FROM gym_branches WHERE gym_id=$1 AND is_active=true'};
+  const {rows:[count]}=await client.query(queries[kind],[gymId]);if(Number(count.count)+additional>max)throw Object.assign(fail(`Your plan's ${kind} limit has been reached. Visit Settings → Subscription to upgrade.`,402), { planLimit: kind });
 }
-async function invoiceFor(client,subscription,plan,start) {
-  const end=nextSaasPeriod(start,plan.interval,subscription.billing_anchor||start);
-  const {rows:[invoice]}=await client.query(`INSERT INTO saas_invoices(gym_id,plan_id,amount_cents,interval,period_start,period_end)
-    VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(gym_id,period_start) DO UPDATE SET gym_id=EXCLUDED.gym_id RETURNING *`,
-    [subscription.gym_id,plan.id,plan.price_cents,plan.interval,start,end]);
+async function invoiceFor(client,subscription,plan,start,startsNewCycle=false) {
+  const anchor=startsNewCycle?start:subscription.billing_anchor||start;
+  const end=nextSaasPeriod(start,plan.interval,anchor);
+  const {rows:[invoice]}=await client.query(`INSERT INTO saas_invoices(gym_id,plan_id,amount_cents,interval,period_start,period_end,starts_new_cycle)
+    VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(gym_id,period_start) DO UPDATE SET gym_id=EXCLUDED.gym_id RETURNING *`,
+    [subscription.gym_id,plan.id,plan.price_cents,plan.interval,start,end,startsNewCycle]);
   return invoice;
+}
+async function voidUnpaidUpgrade(client,invoiceId) {
+  const {rowCount}=await client.query(`UPDATE saas_invoices SET status='void'
+    WHERE id=$1 AND starts_new_cycle AND status='due'
+      AND NOT EXISTS(SELECT 1 FROM saas_payments WHERE invoice_id=$1 AND status='pending')`,[invoiceId]);
+  return rowCount===1;
 }
 export async function selectSaasPlan(gymId,actor,id) {
   return transaction(async client=>{
     await client.query('SELECT id FROM gyms WHERE id=$1 FOR UPDATE',[gymId]);
-    const {rows:[plan]}=await client.query('SELECT * FROM saas_plans WHERE id=$1 AND is_active=true',[integer(id,1)]);
+    const {rows:[plan]}=await client.query('SELECT * FROM saas_plans WHERE id=$1 AND is_active=true AND price_cents IS NOT NULL',[integer(id,1)]);
     if(!plan)throw fail('Choose an available plan.',404);
     await client.query('INSERT INTO gym_subscriptions(gym_id) VALUES($1) ON CONFLICT DO NOTHING',[gymId]);
-    const {rows:[subscription]}=await client.query('SELECT * FROM gym_subscriptions WHERE gym_id=$1 FOR UPDATE',[gymId]);
-    const {rows:[unpaid]}=await client.query("SELECT id FROM saas_invoices WHERE gym_id=$1 AND status='due' LIMIT 1",[gymId]);
-    if(unpaid)throw fail('Resolve the existing subscription invoice before changing plans.',409);
+    const {rows:[subscription]}=await client.query(`SELECT s.*,p.pricing_tier FROM gym_subscriptions s
+      LEFT JOIN saas_plans p ON p.id=s.plan_id WHERE s.gym_id=$1 FOR UPDATE OF s`,[gymId]);
+    const {rows:[unpaid]}=await client.query("SELECT * FROM saas_invoices WHERE gym_id=$1 AND status='due' LIMIT 1",[gymId]);
+    if(unpaid?.starts_new_cycle&&unpaid.plan_id===plan.id)return {invoice:unpaid,scheduled:false};
+    if(unpaid&&!await voidUnpaidUpgrade(client,unpaid.id))throw fail('Resolve the existing subscription invoice before changing plans.',409);
+    const now=new Date();
+    const activePeriod=subscription.plan_id&&subscription.status==='active'&&new Date(subscription.period_end)>now;
+    const upgrade=Boolean(activePeriod&&subscription.pricing_tier&&plan.pricing_tier>subscription.pricing_tier);
     let invoice;
-    if(subscription.plan_id&&subscription.status==='active'&&new Date(subscription.period_end)>new Date()){
+    if(activePeriod&&!upgrade){
       await client.query('UPDATE gym_subscriptions SET pending_plan_id=$2,cancel_at_period_end=false,updated_at=NOW() WHERE gym_id=$1',[gymId,plan.id]);
     }else{
-      invoice=await invoiceFor(client,subscription,plan,new Date());
+      invoice=await invoiceFor(client,subscription,plan,now,upgrade);
+      if(upgrade&&subscription.cancel_at_period_end){
+        await client.query('UPDATE gym_subscriptions SET cancel_at_period_end=false,updated_at=NOW() WHERE gym_id=$1',[gymId]);
+      }
       if(Number(plan.price_cents)===0){await activateInvoice(client,invoice);}
     }
     await audit(client,actor,'saas.plan_selected',gymId,String(plan.id),{scheduled:!invoice});return {invoice,scheduled:!invoice};
   });
 }
 async function activateInvoice(client,invoice) {
-  await client.query("UPDATE saas_invoices SET status='paid' WHERE id=$1",[invoice.id]);
-  await client.query(`UPDATE gym_subscriptions SET plan_id=$2,pending_plan_id=NULL,status='active',period_start=$3,period_end=$4,billing_anchor=COALESCE(billing_anchor,$3),updated_at=NOW() WHERE gym_id=$1`,
-    [invoice.gym_id,invoice.plan_id,invoice.period_start,invoice.period_end]);
+  const start=invoice.starts_new_cycle?new Date():invoice.period_start;
+  const end=invoice.starts_new_cycle?nextSaasPeriod(start,invoice.interval):invoice.period_end;
+  await client.query("UPDATE saas_invoices SET status='paid',period_start=$2,period_end=$3 WHERE id=$1",[invoice.id,start,end]);
+  await client.query(`UPDATE gym_subscriptions SET plan_id=$2,pending_plan_id=NULL,status='active',period_start=$3,period_end=$4,
+    billing_anchor=CASE WHEN $5 THEN $3 ELSE COALESCE(billing_anchor,$3) END,updated_at=NOW() WHERE gym_id=$1`,
+    [invoice.gym_id,invoice.plan_id,start,end,invoice.starts_new_cycle]);
   await notify(client,{gymId:invoice.gym_id,kind:'subscription_active',key:`saas-active:${invoice.id}`,message:'Your Fitnexis subscription payment is confirmed.'});
 }
 export async function cancelSubscription(gymId,actor) {
@@ -168,12 +205,14 @@ export async function runSaasRenewals(now=new Date()) {
         const {rows:[sub]}=await client.query('SELECT * FROM gym_subscriptions WHERE gym_id=$1 FOR UPDATE',[row.gym_id]);
         if(new Date(sub.period_end)>now)return null;
         if(sub.cancel_at_period_end){await client.query("UPDATE gym_subscriptions SET status='cancelled',auto_renew=false WHERE gym_id=$1",[row.gym_id]);return null;}
+        const {rows:[upgrade]}=await client.query("SELECT id FROM saas_invoices WHERE gym_id=$1 AND status='due' AND starts_new_cycle LIMIT 1",[row.gym_id]);
+        const awaitingUpgrade=upgrade&&!await voidUnpaidUpgrade(client,upgrade.id);
         const {rows:[plan]}=await client.query('SELECT * FROM saas_plans WHERE id=$1',[sub.pending_plan_id||sub.plan_id]);
         if(!plan){await client.query("UPDATE gym_subscriptions SET status='expired' WHERE gym_id=$1",[row.gym_id]);return null;}
-        const due=await invoiceFor(client,sub,plan,sub.period_end);
-        if(Number(due.amount_cents)===0){await activateInvoice(client,due);return null;}
+        const due=awaitingUpgrade?upgrade:await invoiceFor(client,sub,plan,sub.period_end);
+        if(!awaitingUpgrade&&Number(due.amount_cents)===0){await activateInvoice(client,due);return null;}
         await client.query(`UPDATE gym_subscriptions SET status=CASE WHEN period_end+(SELECT grace_days FROM platform_billing_config WHERE id=1)*INTERVAL '1 day'<$2 THEN 'expired' ELSE 'overdue' END WHERE gym_id=$1`,[row.gym_id,now]);
-        await notify(client,{gymId:row.gym_id,kind:'subscription_due',key:`saas-due:${due.id}`,message:'Your Fitnexis subscription renewal is due. Paid features remain available only during your grace period.'});return due;
+        await notify(client,{gymId:row.gym_id,kind:'subscription_due',key:`saas-due:${due.id}`,message:'Your Fitnexis subscription payment is due. Paid features remain available only during your grace period.'});return awaitingUpgrade?null:due;
       });
       if(invoice)await renewAutomatically(row.gym_id,invoice);
     }catch(error){console.error('Subscription renewal failed:',error.status?error.message:error.code||error.name);}

@@ -1,5 +1,4 @@
  <aside class="sidebar glass-card">
-      <a class="fitnexis-brand sidebar-brand" href="/admin/insights" aria-label="Fitnexis dashboard"><img src="/assets/brand/fitnexis-mark.svg" alt="" width="39" height="34"><span>FITNE<span class="brand-x">X</span>IS</span></a>
         <div class="d-flex align-items-center gap-3 admin">
             <!-- <div class="brand-badge">MMS</div> -->
             <div class="admin">
@@ -17,7 +16,10 @@
 ['billing','billing.read','/admin/billing','fa-credit-card','Membership & Billing'],
 ['financials','reports.read','/admin/financials','fa-chart-line','Financial reports'],
 ['activity','audit.read','/admin/activity','fa-clock-rotate-left','Member activity']]; %>
-<nav class="d-grid gap-2"><% navItems.forEach(([key,permission,url,icon,label])=>{ if(allowed(permission)){ %><a class="nav-pill text-decoration-none <%= activePage===key?'active':'' %>" href="<%= url %>" <%- activePage===key?'aria-current="page"':'' %>><i class="fa-solid <%= icon %>" aria-hidden="true"></i><span><%= label %></span></a><% }}); %><% if(member.role==='gym_trainer'){ %><a class="nav-pill text-decoration-none" href="/admin/training">Training workspace</a><% } %><a class="nav-pill text-decoration-none <%= activePage==='settings'?'active':'' %>" href="/admin/settings" <%- activePage==='settings'?'aria-current="page"':'' %>><i class="fa-solid fa-gear" aria-hidden="true"></i> Gym settings &amp; security</a></nav>
+<nav class="d-grid gap-2">
+  <a class="nav-pill text-decoration-none <%= activePage==='overview'?'active':'' %>" href="/admin/overview" <%- activePage==='overview'?'aria-current="page"':'' %>><i class="fa-solid fa-house" aria-hidden="true"></i> Overview</a>
+  <% navItems.forEach(([key,permission,url,icon,label])=>{ if(allowed(permission)){ %><a class="nav-pill text-decoration-none <%= activePage===key?'active':'' %>" href="<%= url %>" <%- activePage===key?'aria-current="page"':'' %>><i class="fa-solid <%= icon %>" aria-hidden="true"></i><span><%= label %></span></a><% }}); %><% if(member.role==='gym_trainer'){ %><a class="nav-pill text-decoration-none" href="/admin/training">Training workspace</a><% } %><a class="nav-pill text-decoration-none <%= activePage==='settings'?'active':'' %>" href="/admin/settings" <%- activePage==='settings'?'aria-current="page"':'' %>><i class="fa-solid fa-gear" aria-hidden="true"></i> Gym settings &amp; security</a>
+</nav>
         
     
     

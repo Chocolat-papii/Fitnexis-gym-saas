@@ -1,7 +1,8 @@
 import bcrypt from "bcrypt";
 import { db } from "../../config/db.js";
 import { beginMfa } from '../../services/mfa.service.js';
-import { mfaCookieName, gymCookieOptions } from '../../services/authSessions.service.js';
+import { mfaCookieName, gymCookieOptions, issueGymSession, isTrustedGymDevice } from '../../services/authSessions.service.js';
+import { requiresGymMfa } from '../../security/roles.js';
 import {audit} from '../../services/audit.service.js';
 
 
@@ -55,13 +56,15 @@ export const loginMember = async (req, res) => {
       message: "Invalid credentials" 
     });}
 
-    {
+    const staffMfa = requiresGymMfa(user.role);
+    if (staffMfa && !isTrustedGymDevice(req, user)) {
       const challenge = await beginMfa('gym', user);
       res.cookie(mfaCookieName('gym'), challenge, {...gymCookieOptions, sameSite:'strict', maxAge:300000});
       return res.json({success:true, redirect:'/security/mfa/gym', message:'Check your email for a verification code.', duration:0});
     }
 
-    
+    const redirect = await issueGymSession(res, user, staffMfa);
+    return res.json({ success: true, redirect, message: 'Signed in.', duration: 0 });
   } catch (err) {
     console.error("Sign-in failed:", err.code || err.name);
     if(err.status)return res.status(err.status).json({success:false,message:err.message});

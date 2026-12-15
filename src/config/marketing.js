@@ -8,14 +8,14 @@ export const pillars = [
 
 export const faqs = [
   { question: 'Who is Fitnexis for?', answer: 'Fitnexis is being built for independent gym owners and small fitness businesses who want organised operations, clearer finances and a better member experience without the complexity of enterprise software.' },
-  { question: 'Is there a free plan?', answer: 'Yes. Our direction is to keep core member administration and attendance accessible for free. Advanced financial and commercial capabilities will be offered through paid plans. Published plans and prices appear on our pricing page. Gym owners select their subscription in their gym settings.' },
+  { question: 'How much does Fitnexis cost?', answer: 'Fitnexis offers monthly Starter, Growth and Advanced subscriptions in South African rand, plus custom Enterprise pricing. See the pricing page for published rates and limits. Gym owners can select a subscription in gym settings.' },
   { question: 'Can I sign up my gym right now?', answer: 'You can register your gym through our registration page or request a walkthrough. Registrations are reviewed before activation. The authorized owner then verifies their email and configures payments. Registration alone does not charge a subscription.' },
   { question: 'Can I record cash and EFT payments?', answer: 'The current billing tools support cash and EFT payment records, invoices and outstanding balances. Online payment collection uses Paystack and requires configuration for your gym. Provider fees and requirements are separate from Fitnexis plan pricing.' },
   { question: 'Will it work on my phone?', answer: 'Fitnexis uses browser-based pages with responsive layouts. You can access your workspace or member portal through a supported mobile browser without installing a native app.' },
   { question: 'Can members book and pay for classes?', answer: 'The current class tools support schedules, bookings, capacity limits and paid sessions. Online payments depend on the gym payment setup. Ask for a walkthrough to see how this fits your classes.' },
   { question: 'Can I bring my existing member records?', answer: 'Tell us how you currently store your member records when you enquire. We can discuss an onboarding approach with you. A self-service spreadsheet import tool is planned and is not currently available.' },
   { question: 'Does Fitnexis send automated renewal or inactivity messages?', answer: 'Billing tools can show in-app renewal and invoice notices when billing jobs are configured. Automated email follow-up campaigns and inactivity outreach are planned. Current attendance and billing views also support manual follow-up.' },
-  { question: 'How do existing gym members sign in?', answer: 'Use the login page on your gym’s own Fitnexis website. If you know your gym slug, use Find your gym to locate it. Fitnexis platform administration has a separate sign-in.' }
+  { question: 'How do existing gym members sign in?', answer: 'Use Find your gym to search by name and open your gym’s login page. Fitnexis platform administration has a separate sign-in.' }
 ];
 
 export const pages = {
@@ -57,7 +57,7 @@ export const pages = {
   },
   "find-gym": {
     "title": "Find Your Gym Login | Fitnexis",
-    "description": "Find your gym workspace using its unique Fitnexis slug and sign in to your member portal.",
+    "description": "Search for your gym by name, choose your location, and sign in to your member portal.",
     "path": "/find-gym",
     "label": "Find your gym",
     "noindex": true

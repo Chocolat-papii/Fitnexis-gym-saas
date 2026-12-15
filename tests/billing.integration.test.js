@@ -203,7 +203,7 @@ test('PostgreSQL migrations and complete gym billing lifecycle', { skip: !connec
     await new Promise(resolve => server.once('listening', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
     const {rows:[memberSession]}=await pool.query("INSERT INTO gym_auth_sessions(user_id,gym_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '2 hours') RETURNING id",[user.id,gymId]);
-    const {rows:[adminSession]}=await pool.query("INSERT INTO gym_auth_sessions(user_id,gym_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '2 hours') RETURNING id",[admin.id,gymId]);
+    const {rows:[adminSession]}=await pool.query("INSERT INTO gym_auth_sessions(user_id,gym_id,mfa_verified,expires_at) VALUES($1,$2,true,NOW()+INTERVAL '2 hours') RETURNING id",[admin.id,gymId]);
     const memberToken = jwt.sign({ sub: String(user.id), gymId, role: 'member',version:1 }, process.env.JWT_SECRET,{audience:'fitnexis-gym',issuer:'fitnexis',jwtid:memberSession.id});
     const adminToken = jwt.sign({ sub: String(admin.id), gymId, role: 'admin',version:1 }, process.env.JWT_SECRET,{audience:'fitnexis-gym',issuer:'fitnexis',jwtid:adminSession.id});
     const headers = { cookie: `token=${memberToken}` };

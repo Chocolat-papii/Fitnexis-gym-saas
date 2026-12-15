@@ -459,10 +459,6 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--fx-heading); letter-spacing: -.025em
 .bg-body-bg { background: radial-gradient(ellipse at 95% 0%, #0ea5ff0b, transparent 45%), var(--bs-body-bg); }
 .header { min-height: 76px; margin: 0 20px; border-top: 0; box-shadow: 0 8px 35px #00000012; }
 .header > button:first-child { color: var(--bs-body-color); font-family: var(--fx-heading); font-size: 1.1rem !important; }
-.header > button:first-child::before {
-  content: ""; display: inline-block; width: 34px; height: 30px; margin-right: 10px;
-  background: url('/assets/brand/fitnexis-mark.svg') center/contain no-repeat; vertical-align: middle;
-}
 .glass-card, [data-bs-theme] .glass-card, .billing-card {
   background: linear-gradient(135deg, color-mix(in srgb, var(--bs-tertiary-bg) 97%, var(--bs-body-color)), var(--bs-tertiary-bg));
   border-color: var(--bs-border-color);

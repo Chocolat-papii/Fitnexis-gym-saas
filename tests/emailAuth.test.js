@@ -3,18 +3,19 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import ejs from 'ejs';
+import bcrypt from 'bcrypt';
 import {fileURLToPath} from 'node:url';
 import {createHash,createHmac} from 'node:crypto';
 import {db} from '../src/config/db.js';
 import {emailDelivery} from '../src/services/email.service.js';
-import {beginMfa,completeMfa,emailCodeHash} from '../src/services/mfa.service.js';
+import {beginMfa,completeMfa,emailCodeHash,resetMemberPassword} from '../src/services/mfa.service.js';
 import securityRoutes from '../src/routes/security.routes.js';
 
 test('email codes: hashed storage, cooldown, scope, expiry, bounded attempts, one-time use, reauth isolation and safe page',async()=>{
   const previous={query:db.query,connect:db.connect,send:emailDelivery.sendCode,env:{...process.env}};
   process.env.JWT_SECRET='email-auth-test-only';
   const actor={id:7,gym_id:'gym-a',email:'owner@example.invalid',auth_version:1,is_active:true};
-  let challenge,code,failMail=false;
+  let challenge,code,failMail=false,resetHash,revoked;
   const query=async(sql,p=[])=>{
     if(sql.includes('SELECT * FROM users'))return {rows:[actor]};
     if(sql.includes('SELECT id FROM users'))return {rows:[actor]};
@@ -25,6 +26,8 @@ test('email codes: hashed storage, cooldown, scope, expiry, bounded attempts, on
     else if(sql.includes('FROM mfa_challenges'))return {rows:challenge&&p[0]===challenge.id&&p[1]===challenge.scope&&p[2]===challenge.purpose&&!challenge.used_at&&challenge.attempts<5&&challenge.expires_at>Date.now()?[challenge]:[]};
     else if(sql.startsWith('UPDATE mfa_challenges SET attempts')){if(challenge.used_at||challenge.attempts>=5)return {rows:[]};challenge.attempts++;return {rows:[challenge]};}
     else if(sql.startsWith('UPDATE mfa_challenges SET used_at')&&p.length===1){challenge.used_at=new Date();if(sql.includes('expires_at=NOW()'))challenge.expires_at=new Date();}
+    else if(sql.startsWith('UPDATE users SET password')){resetHash=p[2];actor.auth_version++;}
+    else if(sql.startsWith('UPDATE gym_auth_sessions SET revoked_at'))revoked=p;
     return {rows:[]};
   };
   db.query=query;db.connect=async()=>({query,release(){}});
@@ -50,6 +53,16 @@ test('email codes: hashed storage, cooldown, scope, expiry, bounded attempts, on
     challenge=undefined;const fresh=await beginMfa('gym',actor);await completeMfa(fresh,'gym',code);await assert.rejects(()=>completeMfa(fresh,'gym',code),{status:401});
     challenge=undefined;const expired=await beginMfa('gym',actor);challenge.expires_at=new Date(0);await assert.rejects(()=>completeMfa(expired,'gym',code),{status:401});
     challenge=undefined;const reauth=await beginMfa('gym',actor,'reauth');await assert.rejects(()=>completeMfa(reauth,'gym',code,'reauth',8),{status:401});await completeMfa(reauth,'gym',code,'reauth',7);
+    challenge=undefined;
+    actor.role='member';
+    const reset=await beginMfa('gym',actor,'reset');
+    const options={token:reset,gymId:actor.gym_id,code,password:'new-test-password',confirmation:'new-test-password'};
+    await assert.rejects(()=>completeMfa(reset,'gym',code),{status:401});
+    await assert.rejects(()=>resetMemberPassword({...options,gymId:'another-gym'}),{status:401});
+    await resetMemberPassword(options);
+    assert.equal(await bcrypt.compare(options.password,resetHash),true);
+    assert.deepEqual(revoked,[actor.id,actor.gym_id]);
+    await assert.rejects(()=>resetMemberPassword(options),{status:401});
     challenge=undefined;failMail=true;await assert.rejects(()=>beginMfa('gym',actor),{status:503});assert.ok(challenge.used_at);
   }finally{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});db.query=previous.query;db.connect=previous.connect;emailDelivery.sendCode=previous.send;process.env=previous.env;}
 });

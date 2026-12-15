@@ -2,6 +2,7 @@ import { db } from '../../config/db.js';
 import { csrfToken } from '../../middleware/billingCsrf.js';
 import * as billing from '../../services/billing.service.js';
 import { initiatePaystackCheckout, verifyAndSettle } from '../../services/paystack.service.js';
+import { subscriptionAccess } from '../../services/saasBilling.service.js';
 
 const fail = (res, error) => {
   console.error('Member billing:', error.status ? error.message : error);
@@ -14,6 +15,10 @@ export async function viewMemberBlling(req, res, next) {
       FROM users WHERE id=$1 AND gym_id=$2`, [req.user.sub, req.gymId]);
     if (!member) return res.status(404).send('Member not found');
     const data = await billing.memberBilling(req.gymId, member.id);
+    if (data.onlinePaymentsEnabled) {
+      const access = await subscriptionAccess(req.gymId);
+      data.onlinePaymentsEnabled = access.features.includes('online_payments');
+    }
     return res.render('dashboard/member-billing', { member: { ...res.locals.member, ...member }, gym: req.gym, billing: data, activePage: 'billing', csrf: csrfToken(req), result: req.query.result || null });
   } catch (error) { next(error); }
 }

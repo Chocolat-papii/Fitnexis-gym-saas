@@ -9,8 +9,8 @@ import authRoutes from "./routes/auth.routes.js";
 import logger from "./middleware/logger.middleware.js";
 import landingPageRoutes from "./routes/landingPageRoutes.js";
 import memberPageRoutes from "./routes/dashboardPageRoutes.js";
-import {gateway} from './routes/access.routes.js';
 import adminPageRoutes from "./routes/admin.routes.js";
+import {gateway} from './routes/access.routes.js';
 import dotenv from "dotenv";
 import {requireAuth } from "./middleware/requireAuth.js";
 import { hydrateMember } from "./middleware/hydrateMember.js";
@@ -27,6 +27,7 @@ import platformRoutes from "./routes/platform.routes.js";
 import securityRoutes from './routes/security.routes.js';
 import gymRegistrationRoutes from './routes/gymRegistration.routes.js';
 import { seoHeaders } from './config/seo.js';
+import { browserErrorPage, handleBrowserError } from './middleware/browserErrorPage.js';
 
 
 
@@ -37,6 +38,7 @@ dotenv.config();
 const app = express();
 app.set('trust proxy', 1);
 app.use(seoHeaders);
+app.use(browserErrorPage);
 app.use((req,res,next)=>{
   if(process.env.NODE_ENV==='production'&&!req.secure)return res.status(426).send('Use HTTPS to access Fitnexis.');
   res.set('X-Content-Type-Options','nosniff');
@@ -104,5 +106,6 @@ app.use("/api/member/attendance", memberPageRoutes);
 
 // 404 fallback 
 app.use((req, res) => res.status(404).send("404 Not Found"));
+app.use(handleBrowserError);
 
 export default app;

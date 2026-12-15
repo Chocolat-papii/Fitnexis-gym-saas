@@ -1,1 +1,32 @@
-<section class="find-gym-layout container"><div><p class="eyebrow">YOUR COMMUNITY IS WAITING</p><h1>Find your gym.<br><em>Get back to it.</em></h1><p>Members and gym teams sign in through their gym’s own Fitnexis website.</p></div><div class="finder-card"><h2>Where do you train?</h2><p>Enter the unique gym slug from your gym’s welcome message or website address.</p><% if(error) { %><p class="form-error" role="alert"><%= error %></p><% } %><form action="/find-gym/search" method="get"><label for="gym-slug">Gym slug</label><input id="gym-slug" name="slug" placeholder="e.g. golds-gym" value="<%= slug %>" pattern="[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*" maxlength="63" required><button class="button button-dark" type="submit">Go to my gym’s login ↗</button></form><p class="small-print">Don’t know your slug? Ask your gym team for the correct login address.</p><hr><p class="small-print">A gym owner looking to join? <a href="/get-started">Request early access</a>.<br>Fitnexis team? <a href="/platform/login">Platform sign-in</a>.</p></div></section>
+<section class="find-gym-layout container">
+  <div>
+    <h1>Find your gym.</h1>
+    <p>Members and gym teams sign in through their gym&rsquo;s own Fitnexis website.</p>
+  </div>
+  <div class="finder-card">
+    <h2>Where do you train?</h2>
+    <% if (error) { %><p class="form-error" role="alert"><%= error %></p><% } %>
+    <form action="/find-gym/search" method="get">
+      <label for="gym-name">Gym name</label>
+      <div class="finder-autocomplete">
+        <input id="gym-name" name="name" type="search" placeholder="e.g. Gym A" value="<%= name %>" maxlength="150" autocomplete="off" required>
+        <ul id="gym-suggestions" role="listbox" aria-label="Matching gyms" hidden></ul>
+        <p id="gym-suggestion-status" role="status"></p>
+      </div>
+      <button class="button button-dark" type="submit">Search gyms</button>
+    </form>
+    <% if (results.length) { %>
+      <section class="finder-results" aria-labelledby="finder-results-heading">
+        <h3 id="finder-results-heading">Choose your gym to sign in</h3>
+        <ul>
+          <% results.forEach(result => { %>
+            <li><a href="<%= result.url %>"><%= result.label %></a></li>
+          <% }); %>
+        </ul>
+        <% if (moreResults) { %><p class="small-print">Enter more of the gym name to narrow the results.</p><% } %>
+      </section>
+    <% } %>
+    <hr>
+    <p class="small-print">A gym owner looking to join? <a href="/get-started">Request early access</a>.<br>Fitnexis team? <a href="/platform/login">Platform sign-in</a>.</p>
+  </div>
+</section>

@@ -1,40 +1,24 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-bs-theme="dark">
 <head>
   <link rel="stylesheet" href="/assets/dashboard/css/membership-pass.css">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Member Portal</title>
-
-    <!-- style links -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-    <link rel="stylesheet" href="../assets/dashboard/css/stylesdash.css" />
-    <script src="https://kit.fontawesome.com/e6d1f98a15.js" crossorigin="anonymous"></script>
-    <!-- Bootstrap Icons -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-
-    <!--  -->
-
-    
-
-<link rel="stylesheet" href="/assets/shared/loading.css">
-<script src="/assets/shared/loading.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Member overview | Fitnexis</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/dashboard/css/stylesdash.css">
+  <link rel="stylesheet" href="/assets/shared/loading.css">
+  <script src="https://kit.fontawesome.com/e6d1f98a15.js" crossorigin="anonymous"></script>
+  <script src="/assets/shared/loading.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+  <script src="/assets/dashboard/js/dashboardShell.js" defer></script>
 </head>
 <body class="bg-body-bg">
-
-    <!-- header -->
-      <%- include("partials/header.html") %>
-    <!-- header -->
-
-
-  <div class="app-shell small-note">
-
-  <!-- Sidebar -->
-     <%- include("partials/sidebar.html") %>
-  <!-- end side bar -->
-
-  <!-- Main Content -->
-  <main class="content">
+  <%- include('partials/header.html') %>
+  <div class="app-shell">
+    <%- include('partials/sidebar.html') %>
+    <main class="content">
       <section class="fx-pass mb-4" id="memberAccess" data-csrf="<%= typeof csrf==='string'?csrf:'' %>" hidden>
         <div class="fx-pass-head">
           <div><p>FITNEXIS &nbsp; / &nbsp; MEMBER PASS</p>
@@ -51,299 +35,81 @@
         <div id="output" class="text-center"></div>
       </section>
       <script src="/assets/dashboard/js/access.js" defer></script>
+      <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+          <h1 class="h3 mb-1">Member overview</h1>
+          <p class="text-body-secondary mb-0">Welcome, <%= member.display_name || member.firstname %>.</p>
+        </div>
+        <a class="btn btn-primary" href="/member/activities">Browse classes</a>
+      </header>
 
-    <!-- Topbar -->
-    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
-      <div>
-        <h1 class="h3 mb-1"  style="text-align: left;">Overview</h1>
-        <div>Your membership, activities, and progress — all in one place.</div>
-      </div>
-
-     <div class="d-flex gap-2 flex-wrap">
-        <!--  <a class="btn btn-outline-light" href="/member/reports">Export</a>-->
-        <a class="btn btn-primary" href="/member/activities#you-timetable">View Activities <i class='fas fa-external-link-alt'></i></a>
-      </div> 
-    </div>
-
-    
- 
-
-
-    <!-- Profile completion banner (non-blocking) -->
-    <section class="card glass-card rounded-4 shadow-sm mb-4">
-      <div class="card-body p-4">
-        <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
-          <div>
-            <div class="fw-semibold text-left" style="text-align: left;">Complete your profile</div>
-            <div class="small-note">
-              <!-- Missing:  -->
-              <span id="missingFields">Emergency contact, Address, Profile photo, Fitness information</span>
-            </div>
-
-            <div class="mt-3">
-              <div class="small-note mb-1">
-                <!-- Profile progress -->
-              </div>
-              <!-- <div class="progress" style="height: 10px;">
-                <div class="progress-bar" style="width: 60%;" id="profileProgress"></div>
-              </div> -->
-            </div>
-          </div>
-
-          <div class="d-flex gap-2 flex-wrap">
-            <a class="btn btn-outline-primary" href="/member/nutrition">Fitness details <i class='fas fa-external-link-alt'></i></a>
-            <a class="btn btn-outline-secondary" href="/member/personal-details">Update details <i class='fas fa-external-link-alt'></i></a>
-            <a class="btn btn-primary" href="/member/edit-profile">Edit profile <i class='fas fa-external-link-alt'></i></a>
-          </div>
+      <div class="row g-3 mb-4">
+        <div class="col-md-6">
+          <section class="card glass-card rounded-4 h-100 p-3">
+            <h2 class="h5">Membership</h2>
+            <p class="mb-1 fw-semibold"><%= membership?.plan_name || 'No plan assigned' %></p>
+            <% if (membership) { %><p class="text-body-secondary text-capitalize mb-2"><%= membership.status %></p><% } %>
+            <dl class="mb-3">
+              <div class="d-flex flex-wrap justify-content-between gap-1"><dt>Next billing date</dt><dd><%= nextBillingDate %></dd></div>
+              <div class="d-flex flex-wrap justify-content-between gap-1"><dt>Outstanding balance</dt><dd><%= outstanding %></dd></div>
+              <% if (paymentDue) { %>
+                <div class="d-flex flex-wrap justify-content-between gap-1"><dt>Earliest unpaid invoice due</dt><dd><%= paymentDue %></dd></div>
+              <% } %>
+            </dl>
+            <a class="link-primary mt-auto" href="/member/billing">View membership and billing</a>
+          </section>
+        </div>
+        <div class="col-md-6">
+          <section class="card glass-card rounded-4 h-100 p-3">
+            <h2 class="h5">Gym visits</h2>
+            <dl class="mb-0">
+              <div class="d-flex justify-content-between gap-2"><dt>This month</dt><dd><%= attendance.visits_this_month %></dd></div>
+              <div class="d-flex justify-content-between gap-2"><dt>Total visits</dt><dd><%= attendance.total_visits %></dd></div>
+              <div class="d-flex justify-content-between gap-2"><dt>Last visit</dt><dd><%= lastVisit %></dd></div>
+            </dl>
+          </section>
         </div>
       </div>
-    </section>
 
-       <!-- Attendance tracking -->
-    <div class="row g-3 text-center mb-4">
-    
-      <div class="col-md-3">
-        <div class="card glass-card p-3 rounded-4">
-          <h4 class="h4 fw-semibold mb-0 mt-0">Total Visits</h4>
-          <h3 id="total-visits">0</h3>
-          <div class="small-note">Since Sign-Up</div>
-        </div>
-      </div>
-    
-      <div class="col-md-3">
-        <div class="card glass-card p-3 rounded-4">
-          <h4 class="h4 fw-semibold  mb-0 mt-0">This Month</h4>
-          <h3 id="visits-month">0</h3>
-          <div class="small-note">Current Stats</div>
-        </div>
-      </div>
-    
-      <div class="col-md-3">
-        <div class="card glass-card p-3 rounded-4">
-          <h4 class="h4 fw-semibold  mb-0 mt-0">Last Visit</h4>
-          <h3 id="last-visit">--</h3>
-          <div class="small-note">How Long Ago</div>
-        </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card glass-card p-3 rounded-4">
-          <h4 class="h4 fw-semibold  mb-0 mt-0">Membership</h4>
-          <h3 id="last-visit"><%= member.tier %></h3>
-          <div class="small-note">Status: <span id="statStatus"><%= member.status  %></span></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Stat cards -->
-   <!--  <div class="row g-3 mb-4">
-      <div class="col-md-6 col-xl-3">
-        <div class="card glass-card rounded-4 shadow-sm">
-          <div class="card-body">
-            <div class="small-note">Membership</div>
-            <div class="h4 fw-semibold  mb-0" id="statTier"><%= member.tier %></div>
-            <div class="small-note">Status: <span id="statStatus"><%= member.status  %></span></div>
-          </div>
-        </div>
-      </div> -->
-
-      <!-- <div class="col-md-6 col-xl-3">
-        <div class="card glass-card rounded-4 shadow-sm">
-          <div class="card-body">
-            <div class="small-note">Renewal Date</div>
-            <div class="h4 fw-semibold  mb-0" id="statRenewal">28 Feb 2026</div>
-            <div class="small-note">Next payment due</div>
-          </div>
-        </div>
-      </div> -->
-
-      <!-- <div class="col-md-6 col-xl-3">
-        <div class="card glass-card rounded-4 shadow-sm">
-          <div class="card-body">
-            <div class="small-note">My Classes</div>
-            <div class="h4 fw-semibold  mb-0" id="statClasses">1</div>
-            <div class="small-note">Enrolled</div>
-          </div>
-        </div>
-      </div> -->
-
-      <!-- <div class="col-md-6 col-xl-3">
-        <div class="card glass-card rounded-4 shadow-sm">
-          <div class="card-body">
-            <div class="small-note">Nutrition Goal</div>
-            <div class="h4 fw-semibold  mb-0" id="statGoal"><%= member?.physique?.primary_goal || '' %></div>
-            <div class="small-note">Current focus</div>
-          </div>
-        </div>
-      </div>
-    </div> -->
-
-
-    <!-- Panels -->
-    <div class="row g-3">
-      <!-- <div class="col-lg-6">
-        <section class="card glass-card rounded-4 shadow-sm h-100">
-          <div class="card-body p-4">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-              <div>
-                <h2 class="h5  mb-1"  style="text-align: left;">Recent Actions</h2>
-                <div class="small-note">Your latest updates and check-ins.</div>
-              </div>
-              <a class="btn btn-outline-light btn-sm" href="/member/reports">Open report</a>
-            </div>
-
-            <div class="list-group list-group-flush">
-              <div class="list-group-item bg-transparent  border-secondary">
-                <div class="d-flex justify-content-between">
-                  <div class="fw-semibold">Weight updated</div>
-                  <div class="small-note">
-                    2026
-                    16 Jan
-                  </div>
-                </div>
-                <div class="small-note">
-                  TBA
-                  72kg
-                </div>
-              </div>
-
-              <div class="list-group-item bg-transparent  border-secondary">
-                <div class="d-flex justify-content-between">
-                  <div class="fw-semibold">Attendance</div>
-                  <div class="small-note">
-                    2026
-                    16 Jan
-                  </div>
-                </div>
-                <div class="small-note">Checked in: TBA</div>
-              </div>
-
-              <div class="list-group-item bg-transparent  border-secondary">
-                <div class="d-flex justify-content-between">
-                  <div class="fw-semibold">Payment status</div>
-                  <div class="small-note">
-                    2026
-                    16 Jan
-                  </div>
-                </div>
-                <div class="small-note">
-                  TBA
-                  Paid • Reference: INV-1042
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div> -->
-      <div class="col-lg-12">
-        <section class="card glass-card rounded-4 shadow-sm h-100">
-          <div class="card-body p-4">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-              <div>
-                <h2 class="h5  mb-1" style="text-align: left;">Upcoming Activities</h2>
-                <div class="small-note">Next sessions and schedule.</div>
-              </div>
-              <a class="btn btn-outline-light btn-sm" href="/member/activities">Book Sessions</a>
-            </div>
-
-            <div class="list-group list-group-flush">
-            
-              <% if (sessions.length> 0) { %>
-            
-                <% sessions.forEach((s, index)=> { %>
-                  <div class="list-group-item bg-transparent  border-secondary">
-            
-                    <div class="d-flex justify-content-between">
-            
-                      <div class="fw-semibold">
-                        <%= s.class_name %> | <%= s.location || 'In-person' %>
-            
-                            <% if (index===0) { %>
-                              <span class="badge bg-success ms-2">Next</span>
-                              <% } %>
+      <div class="row g-3 mb-4">
+        <% for (const [heading, items, empty] of [
+          ['Your upcoming bookings', bookings, 'You have no upcoming bookings.'],
+          ['Upcoming classes', sessions, 'No other upcoming classes to show.']
+        ]) { %>
+          <div class="col-lg-6">
+            <section class="card glass-card rounded-4 h-100 p-3">
+              <h2 class="h5 mb-3"><%= heading %></h2>
+              <% if (items.length) { %>
+                <ul class="list-group list-group-flush">
+                  <% for (const session of items) { %>
+                    <li class="list-group-item bg-transparent px-0 d-flex flex-wrap justify-content-between gap-2">
+                      <div>
+                        <strong><%= session.class_name %></strong>
+                        <div class="small text-body-secondary"><%= session.class_date %> &middot; <%= session.class_time %><% if (session.location) { %> &middot; <%= session.location %><% } %></div>
                       </div>
-            
-                      <div class="small-note">
-                        <%= s.class_date %> • <%= s.class_time %>
-                      </div>
-            
-                    </div>
-            
-                    <!-- <% if (s.description) { %>
-                      <div class="small-note">
-                        <%= s.description %>
-                      </div>
-                      <% } %> -->
-            
-                  </div>
-                  <% }) %>
-            
-                    <% } else { %>
-            
-                      <div class="list-group-item bg-transparent  border-secondary">
-                        <div class="small-note">No upcoming sessions</div>
-                      </div>
-            
+                      <% if (session.booking_status) { %>
+                        <span class="small"><%= session.booking_status === 'awaiting_payment' ? 'Awaiting payment' : 'Booked' %></span>
                       <% } %>
-            
-            </div>
+                    </li>
+                  <% } %>
+                </ul>
+              <% } else { %><p class="text-body-secondary mb-0"><%= empty %></p><% } %>
+            </section>
           </div>
-        </section>
+        <% } %>
       </div>
-    </div>
-  </main>
-</div>
- <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-   
-  <script>
-        // Close sidebar when a link is clicked (mobile)
-      const btn = document.getElementById("toggleSidebar");
-      const sidebar = document.querySelector(".sidebar");
 
-      btn?.addEventListener("click", () => {
-        sidebar.classList.toggle("open");
-      });
-</script>
-<script>
-      // Tooltips
-      document.querySelectorAll('[data-bs-toggle="tooltip"]')
-        .forEach(el => new bootstrap.Tooltip(el));
-
-      // =========================
-      // Smooth Theme Toggle
-      // =========================
-      const html = document.documentElement;
-      const toggleBtn = document.getElementById('themeToggle');
-      const icon = document.getElementById('themeIcon');
-
-      function setTheme(theme) {
-        html.setAttribute('data-bs-theme', theme);
-        localStorage.setItem('theme', theme);
-        icon.className = theme === 'dark' ? 'bi bi-sun' : 'bi bi-moon';
-      }
-
-      // Load theme
-      setTheme(localStorage.getItem('theme') || 'dark');
-
-      toggleBtn.addEventListener('click', () => {
-        const current = html.getAttribute('data-bs-theme');
-        setTheme(current === 'light' ? 'dark' : 'light');
-      });
-
-      // =========================
-      // Bell Animation
-      // =========================
-      const bellIcon = document.getElementById('bellIcon');
-
-      document.getElementById('bellBtn').addEventListener('click', () => {
-        bellIcon.classList.remove('bell-animate');
-        void bellIcon.offsetWidth;
-        bellIcon.classList.add('bell-animate');
-      });
-    </script>
-<script src="../assets/dashboard/js/dashboard.js"></script>
-<script src="../assets/public/attendace.js"></script>
-<script>loadMemberStats();
-</script>
-
+      <% if (missingDetails.length) { %>
+        <section class="card glass-card rounded-4 p-3">
+          <h2 class="h5">Complete your profile</h2>
+          <ul class="mb-0">
+            <% for (const detail of missingDetails) { %>
+              <li><a class="link-primary" href="<%= detail.href %>"><%= detail.label %></a></li>
+            <% } %>
+          </ul>
+        </section>
+      <% } %>
+    </main>
+  </div>
 </body>
 </html>

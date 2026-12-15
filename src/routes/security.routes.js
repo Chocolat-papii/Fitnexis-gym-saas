@@ -1,16 +1,18 @@
 import {Router} from 'express';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {beginMfa,getMfaChallenge,mfaEnrollment,completeMfa,reauthenticate} from '../services/mfa.service.js';
-import {issueGymSession,issuePlatformSession,mfaCookieName,gymCookieOptions} from '../services/authSessions.service.js';
+import {issueGymSession,issuePlatformSession,mfaCookieName,gymCookieOptions,rememberGymDevice} from '../services/authSessions.service.js';
 import {requireAuth} from '../middleware/requireAuth.js';
 import {billingCsrf} from '../middleware/billingCsrf.js';
 import {db} from '../config/db.js';
 import {audit,actorFrom} from '../services/audit.service.js';
 import {rateLimit} from '../middleware/rateLimit.js';
+import { renderSubscriptionNotice } from '../middleware/subscriptionNotice.js';
 
 
 const router=Router();
 router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Frame-Options','DENY');res.set('Content-Security-Policy',"default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; form-action 'self'; frame-ancestors 'none'");next();});
+router.get('/subscription-required', requireAuth, renderSubscriptionNotice);
 const tokenCsrf=token=>createHmac('sha256',process.env.JWT_SECRET).update(`mfa:${token}`).digest('hex');
 async function renderMfa(res,enrollment,scope,token,error=null,status=200) {
   return res.status(status).render('security/mfa',{...enrollment,scope,csrf:tokenCsrf(token),error});
@@ -48,7 +50,11 @@ router.post('/mfa/:scope',rateLimit('email-verify',30),async(req,res,next)=>{
     const challenge=await getMfaChallenge(token,scope);if(scope==='gym'&&challenge.gym_id!==req.gymId)return res.sendStatus(403);
     const actor=await completeMfa(token,scope,req.body.code);
     let redirect='/platform';
-    if(scope==='platform')await issuePlatformSession(res,actor);else redirect=await issueGymSession(res,actor,true);
+    if (scope === 'platform') await issuePlatformSession(res, actor);
+    else {
+      redirect = await issueGymSession(res, actor, true);
+      rememberGymDevice(res, actor);
+    }
     res.clearCookie(mfaCookieName(scope),gymCookieOptions);res.redirect(303,redirect);
   }catch(error){if(error.status){try {const enrollment=await mfaEnrollment(token,scope);return await renderMfa(res,enrollment,scope,token,error.message,error.status);}catch{return res.status(401).send('Authentication expired. Sign in again.');}}next(error);}
 });

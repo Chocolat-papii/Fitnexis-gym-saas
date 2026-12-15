@@ -28,6 +28,7 @@ import adminRoutes from '../src/routes/admin.routes.js';
 import platformRoutes from '../src/routes/platform.routes.js';
 import securityRoutes from '../src/routes/security.routes.js';
 import registrationRoutes from '../src/routes/gymRegistration.routes.js';
+import marketingRoutes from '../src/routes/landingPageRoutes.js';
 import {paystackWebhook} from '../src/controllers/paystackWebhook.controller.js';
 import {purchaseMembership} from '../src/services/membershipCheckout.service.js';
 import {createBooking} from '../src/services/classBooking.service.js';
@@ -73,6 +74,14 @@ test('commercial platform: real migrations, MFA, RBAC, bank onboarding, subscrip
   globalThis.fetch=gatewayFetch;
   try{
     await sql.migrate.latest({directory:'./migrations'});
+    const {rows:launchPlans}=await pool.query('SELECT * FROM saas_plans WHERE pricing_tier IS NOT NULL ORDER BY pricing_tier');
+    assert.deepEqual(launchPlans.map(p=>[p.name,p.price_cents,p.commission_bps,p.limits]),[
+      ['Starter','39900',0,{members:100,staff:2,branches:1}],
+      ['Growth','69900',100,{members:300,staff:5,branches:1}],
+      ['Advanced','149900',50,{members:1000,staff:15,branches:3}],
+      ['Enterprise',null,null,{}]
+    ]);
+    const [starter,growth,advanced,enterprise]=launchPlans;
     const gym=await createPlatformGym(ownerInput,{scope:'platform',id:999});createdGyms.push(gym.id);
     const other=await createPlatformGym({...ownerInput,slug:`other-${suffix}`},{scope:'platform',id:999});createdGyms.push(other.id);
     const {rows:[owner]}=await pool.query('SELECT * FROM users WHERE gym_id=$1',[gym.id]);
@@ -102,6 +111,51 @@ test('commercial platform: real migrations, MFA, RBAC, bank onboarding, subscrip
     await assert.rejects(()=>recoverSubaccount(other.id,{scope:'platform',id:999},'ACCT_commercial123'),/does not match/);
     await recoverSubaccount(other.id,{scope:'platform',id:999},'ACCT_recovered123');
     assert.equal((await pool.query('SELECT payout_eligible FROM gym_payment_settings WHERE gym_id=$1',[other.id])).rows[0].payout_eligible,true);
+
+    const subscribe=async target=>{
+      const selection=await selectSaasPlan(other.id,actor,target.id);
+      assert.equal(selection.scheduled,false);
+      assert.equal(selection.invoice.amount_cents,target.price_cents);
+      const payment=await initializeSaasCheckout(other.id,selection.invoice.id);
+      await verifySaasPayment(payment.reference,other.id);
+      return selection;
+    };
+    await assert.rejects(()=>selectSaasPlan(other.id,actor,enterprise.id),{status:404});
+    await subscribe(starter);
+    assert.ok(!(await subscriptionAccess(other.id)).features.includes('online_payments'));
+    await assert.rejects(()=>addBranch(other.id,actor,{name:'Overflow branch'}),{status:402});
+    await addBranch(other.id,actor,{name:otherBranch.name,is_active:false},otherBranch.id);
+    await addBranch(other.id,actor,{name:'Replacement branch'});
+    await assert.rejects(()=>addBranch(other.id,actor,{name:otherBranch.name,is_active:true},otherBranch.id),{status:402});
+
+    const {rows:[otherMember]}=await pool.query("INSERT INTO users(firstname,lastname,email,phone,gym_id) VALUES('Tier','Member','tier@example.invalid','003',$1) RETURNING id",[other.id]);
+    for (const [tier,charge] of [[growth,500],[advanced,250]]) {
+      assert.equal((await subscribe(tier)).invoice.starts_new_cycle,true);
+      const access=await subscriptionAccess(other.id);
+      assert.equal(access.plan_id,tier.id);
+      assert.ok(access.features.includes('classes'));
+      const invoice=await createInvoice(other.id,{user_id:otherMember.id,amount:'500'});
+      const payment=await initiatePaystackCheckout(other.id,otherMember.id,invoice.id);
+      assert.equal(remoteTransactions.get(payment.reference).request.transaction_charge,charge);
+    }
+    assert.equal((await selectSaasPlan(other.id,actor,starter.id)).scheduled,true);
+    assert.equal((await subscriptionAccess(other.id)).limits.members,1000);
+    await pool.query("UPDATE gym_subscriptions SET period_end=NOW()-INTERVAL '1 second' WHERE gym_id=$1",[other.id]);
+    assert.equal((await subscriptionAccess(other.id)).limits.members,100);
+    await runSaasRenewals();
+    const {rows:[downgrade]}=await pool.query("SELECT id,plan_id,amount_cents FROM saas_invoices WHERE gym_id=$1 AND status='due'",[other.id]);
+    assert.equal(downgrade.plan_id,starter.id);
+    assert.equal(downgrade.amount_cents,'39900');
+    const downgradeCheckout=await initializeSaasCheckout(other.id,downgrade.id);
+    await verifySaasPayment(downgradeCheckout.reference,other.id);
+    const {invoice:unpaidUpgrade}=await selectSaasPlan(other.id,actor,growth.id);
+    const nextBoundary=new Date(Date.now()+1000);
+    await pool.query('UPDATE gym_subscriptions SET period_end=$2 WHERE gym_id=$1',[other.id,nextBoundary]);
+    await runSaasRenewals(nextBoundary);
+    const {rows:[voided]}=await pool.query('SELECT status FROM saas_invoices WHERE id=$1',[unpaidUpgrade.id]);
+    assert.equal(voided.status,'void');
+    const {rows:[renewal]}=await pool.query("SELECT plan_id,amount_cents FROM saas_invoices WHERE gym_id=$1 AND status='due'",[other.id]);
+    assert.deepEqual(renewal,{plan_id:starter.id,amount_cents:'39900'});
 
     const plan=await createSaasPlan({scope:'platform',id:999},{name:`Dynamic plan ${suffix}`,price_cents:25000,interval:'monthly',features:['financial_reports','online_payments','staff','branches'],is_active:true});planIds.push(plan.id);
     const selected=await selectSaasPlan(gym.id,actor,plan.id);assert.equal(Number(selected.invoice.amount_cents),25000);
@@ -138,16 +192,21 @@ test('commercial platform: real migrations, MFA, RBAC, bank onboarding, subscrip
     const {rows:[platform]}=await pool.query("INSERT INTO platform_admins(name,email,password,role,email_verified_at) VALUES('Test super admin',$1,$2,'fitnexis_super_admin',$3) RETURNING id",[`super-${suffix}@example.invalid`,owner.password,securedOwner.email_verified_at]);platformId=platform.id;
     const {rows:[platformSession]}=await pool.query("INSERT INTO platform_sessions(admin_id,mfa_verified,expires_at,reauth_until) VALUES($1,true,NOW()+INTERVAL '1 hour',NOW()+INTERVAL '5 minutes') RETURNING id",[platformId]);
     const tokenFor=async(userId,role,mfa=false)=>{const {rows:[s]}=await pool.query("INSERT INTO gym_auth_sessions(user_id,gym_id,mfa_verified,expires_at,reauth_until) VALUES($1,$2,$3,NOW()+INTERVAL '1 hour',NOW()+INTERVAL '5 minutes') RETURNING id",[userId,gym.id,mfa]);const {rows:[u]}=await pool.query('SELECT auth_version FROM users WHERE id=$1',[userId]);return jwt.sign({sub:String(userId),gymId:gym.id,role,version:u.auth_version},process.env.JWT_SECRET,{audience:'fitnexis-gym',issuer:'fitnexis',jwtid:s.id});};
-    const ownerToken=await tokenFor(owner.id,'gym_super_admin',true),staffToken=await tokenFor(staff.id,'gym_super_admin');
+    const ownerToken=await tokenFor(owner.id,'gym_super_admin',true),staffToken=await tokenFor(staff.id,'gym_super_admin',true);
     const app=express();app.engine('html',ejs.renderFile);app.set('view engine','html');app.set('views',fileURLToPath(new URL('../src/views',import.meta.url)));
     app.post('/webhook',express.raw({type:'application/json'}),paystackWebhook);app.use(cookieParser(),express.urlencoded({extended:false}),express.json());
-    app.use('/platform',platformRoutes);app.use('/join',registrationRoutes);
+    app.use('/platform',platformRoutes);app.use('/join',registrationRoutes);app.use(marketingRoutes);
     app.use((req,res,next)=>{req.gymId=gym.id;req.gym={id:gym.id,name:'Commercial gym'};next();});
     app.use('/security',securityRoutes);app.use('/admin',requireAuth,requireAdmin,hydrateMember,adminRoutes);
     server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));const base=`http://127.0.0.1:${server.address().port}`;
     const http=(route,options={})=>previous.fetch(base+route,{redirect:'manual',...options});
     const ownerHeaders={cookie:`token=${ownerToken}`},staffHeaders={cookie:`token=${staffToken}`};
-    const registration=await http('/join');assert.equal(registration.status,200);const registrationCookie=registration.headers.getSetCookie()[0].split(';')[0];
+    const pricing=await (await http('/pricing')).text();
+    for(const name of ['Starter','Growth','Advanced','Enterprise','Custom pricing','Optional add-ons'])assert.ok(pricing.includes(name));
+    const registration=await http(`/join?plan=${growth.id}`);assert.equal(registration.status,200);const registrationCookie=registration.headers.getSetCookie()[0].split(';')[0];
+    const registrationHtml=await registration.text();
+    assert.ok(registrationHtml.includes(`value="${growth.id}" selected`));
+    assert.ok(!registrationHtml.includes('Enterprise'));
     const newSlug=`public-${suffix}`;
     const registered=await http('/join',{method:'POST',headers:{cookie:registrationCookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({...ownerInput,slug:newSlug,authorized_owner:'yes',plan_id:plan.id,_csrf:registrationCookie.split('=')[1]})});
     assert.equal(registered.status,201,await registered.text());
@@ -158,7 +217,14 @@ test('commercial platform: real migrations, MFA, RBAC, bank onboarding, subscrip
     assert.equal((await http('/admin/billing',{headers:staffHeaders})).status,403,'Forged role claims cannot override the persisted receptionist role');
     const platformToken=jwt.sign({},process.env.JWT_SECRET,{subject:String(platformId),jwtid:platformSession.id,audience:'fitnexis-platform',issuer:'fitnexis',expiresIn:'1h'});
     const platformCookie=`fitnexis_platform=${platformToken}; fitnexis_platform_csrf=${'b'.repeat(64)}`;
-    for(const route of ['/platform','/platform/billing','/platform/administrators','/platform/audit']){const response=await http(route,{headers:{cookie:platformCookie}});assert.equal(response.status,200,route+': '+(response.status===200?'':await response.text()));if(process.env.COMMERCIAL_CAPTURE_HTML==='true'&&route==='/platform/billing')await writeFile('tmp/commercial-billing.html',await response.text());}
+    for(const route of ['/platform','/platform/billing','/platform/administrators','/platform/audit']){
+      const response=await http(route,{headers:{cookie:platformCookie}});const html=await response.text();
+      assert.equal(response.status,200,route+': '+(response.status===200?'':html));
+      if(route==='/platform/billing'){
+        for(const label of ['Fitnexis commercial pricing v1.0','Most popular','Online commission','0.5%','Additional 100 active members'])assert.ok(html.includes(label));
+        if(process.env.COMMERCIAL_CAPTURE_HTML==='true')await writeFile('tmp/commercial-billing.html',html);
+      }
+    }
     const support=await grantSupport(gym.id,actor,{platform_admin_id:platformId,minutes:5,reason:'Owner requested billing help'});
     assert.equal((await http(`/platform/support/${support.id}`,{headers:{cookie:platformCookie}})).status,200);
     await pool.query('UPDATE support_grants SET expires_at=NOW()-INTERVAL \'1 second\' WHERE id=$1',[support.id]);assert.equal((await http(`/platform/support/${support.id}`,{headers:{cookie:platformCookie}})).status,403);

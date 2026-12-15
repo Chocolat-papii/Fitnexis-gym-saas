@@ -1,0 +1,76 @@
+<section class="panel commercial-panel" id="pricing">
+  <h2>Fitnexis commercial pricing v1.0</h2>
+  <p class="muted">South Africa · ZAR · Monthly subscriptions</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Plan</th><th>Subscription</th><th>Active members</th><th>Staff accounts</th><th>Active branches</th><th>Online commission</th><th>Status</th><% if (can('billing.manage')) { %><th>Action</th><% } %></tr></thead>
+      <tbody>
+        <% for (const plan of plans) {
+          const isQuote = plan.price_cents === null;
+          const details = pricingTierDetails[plan.pricing_tier];
+        %>
+          <tr>
+            <th scope="row">
+              <details>
+                <summary><%= plan.name %><%= plan.pricing_tier === 2 ? ' · Most popular' : '' %></summary>
+                <% if (details) { %>
+                  <p><%= details.description %></p>
+                  <% if (details.includes) { %><p><%= details.includes %></p><% } %>
+                  <ul><% for (const highlight of details.highlights) { %><li><%= highlight %></li><% } %></ul>
+                <% } else { %>
+                  <p><%= plan.features.map(key => planFeatures[key] || key).join(', ') || 'Base capabilities' %></p>
+                <% } %>
+              </details>
+            </th>
+            <td><%= isQuote ? 'Custom pricing' : money(plan.price_cents) + (plan.interval === 'annual' ? ' / year' : ' / month') %></td>
+            <% for (const key of ['members', 'staff', 'branches']) { %>
+              <td><%= isQuote ? 'Negotiated' : plan.limits[key] == null ? 'Unlimited' : new Intl.NumberFormat('en-ZA').format(plan.limits[key]) %></td>
+            <% } %>
+            <td><%= planCommissionLabel(plan, config.commission_bps ?? 200) %></td>
+            <td><%= plan.is_active ? 'Published' : 'Unpublished' %></td>
+            <% if (can('billing.manage')) { %>
+              <td><form action="/platform/billing/plans/<%= plan.id %>/publish" method="post">
+                <input type="hidden" name="_csrf" value="<%= csrf %>">
+                <input type="hidden" name="is_active" value="<%= !plan.is_active %>">
+                <button><%= plan.is_active ? 'Unpublish' : 'Publish' %></button>
+              </form></td>
+            <% } %>
+          </tr>
+        <% } %>
+        <% if (!plans.length) { %><tr><td colspan="<%= can('billing.manage') ? 8 : 7 %>" class="empty">No subscription plans are configured.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+  <% if (can('billing.manage')) { %>
+    <details>
+      <summary>Create a subscription plan</summary>
+      <form class="commercial-form" method="post" action="/platform/billing/plans">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label>Plan name<input name="name" maxlength="100" required></label>
+        <label>Price in cents (ZAR)<input name="price_cents" type="number" min="0" max="100000000" required></label>
+        <label>Billing interval<select name="interval"><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
+        <label>Commission in basis points (optional)<input name="commission_bps" type="number" min="0" max="10000"></label>
+        <fieldset><legend>Included features</legend>
+          <% for (const [key, label] of Object.entries(planFeatures)) { %><label><input name="features" value="<%= key %>" type="checkbox"><%= label %></label><% } %>
+        </fieldset>
+        <label>Active member limit<input type="number" name="members" min="1" placeholder="Unlimited"></label>
+        <label>Staff account limit<input type="number" name="staff" min="1" placeholder="Unlimited"></label>
+        <label>Active branch limit<input type="number" name="branches" min="1" placeholder="Unlimited"></label>
+        <label><input type="checkbox" name="is_active">Publish plan</label>
+        <button class="primary">Create plan</button>
+      </form>
+    </details>
+  <% } %>
+</section>
+<section class="panel commercial-panel">
+  <h2>Optional add-ons</h2>
+  <p class="muted">Use these rates for add-on enquiries and quotes.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Add-on</th><th scope="col">Availability</th><th scope="col">Price</th></tr></thead>
+    <tbody>
+      <% for (const addOn of commercialAddOns) { %>
+        <tr><th scope="row"><%= addOn.name %></th><td><%= addOn.eligibility %></td><td><%= addOn.priceCents == null ? 'Once-off quote' : money(addOn.priceCents) + ' / month' %></td></tr>
+      <% } %>
+    </tbody>
+  </table></div>
+</section>

@@ -1,0 +1,17 @@
+.error-notice {
+  max-width: 500px;
+  overflow-wrap: anywhere;
+}
+
+.error-notice .primary {
+  align-items: center;
+  gap: 12px;
+  border-radius: 8px;
+}
+
+.error-return {
+  display: inline-block;
+  margin-top: 4px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
